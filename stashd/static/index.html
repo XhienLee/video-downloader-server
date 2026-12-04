@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Stashd - self-hosted downloader</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600;700&display=swap">
+<script>try{var t=localStorage.getItem("stashd-theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(e){}</script>
+<style>
+:root{
+  --bg:#eceff3;--surface:#fbfcfd;--ink:#141c24;--ink2:#4b5966;--line:#d5dbe2;
+  --accent:#0a6c78;--accent-ink:#fff;--accent-soft:#d6ecee;
+  --ok:#1b7a43;--warn:#9a5b00;--bad:#b3261e;--bad-soft:#f8e3e1;--track:#dfe5ea;
+  --font:"Schibsted Grotesk",system-ui,-apple-system,"Segoe UI",sans-serif;
+  color-scheme:light;box-sizing:border-box;
+  padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --bg:#10161b;--surface:#182027;--ink:#e8edf1;--ink2:#9fadb9;--line:#2a343d;
+    --accent:#4cc3cf;--accent-ink:#06262a;--accent-soft:#143338;
+    --ok:#5dd08a;--warn:#e6b04d;--bad:#ff8b82;--bad-soft:#3a1f1d;--track:#26313a;color-scheme:dark;}
+}
+:root[data-theme="dark"]{
+  --bg:#10161b;--surface:#182027;--ink:#e8edf1;--ink2:#9fadb9;--line:#2a343d;
+  --accent:#4cc3cf;--accent-ink:#06262a;--accent-soft:#143338;
+  --ok:#5dd08a;--warn:#e6b04d;--bad:#ff8b82;--bad-soft:#3a1f1d;--track:#26313a;color-scheme:dark;}
+html{scroll-padding-top:env(safe-area-inset-top,0px);scrollbar-color:var(--line) var(--bg)}
+*,*::before,*::after{box-sizing:inherit}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 1rem/1.5 var(--font);font-variant-numeric:tabular-nums}
+::selection{background:var(--accent);color:var(--accent-ink)}
+input,button,select,textarea{font:inherit;color:inherit;caret-color:var(--accent)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:6px}
+.wrap{max-width:1120px;margin:0 auto;padding:clamp(1rem,4vw,2.5rem)}
+header{display:flex;align-items:baseline;justify-content:space-between;gap:1rem;margin-bottom:2rem;flex-wrap:wrap}
+h1{font-size:1.5rem;font-weight:700;letter-spacing:-.02em;margin:0}
+header p{margin:0;color:var(--ink2);font-size:.9rem}
+.hd-r{display:flex;align-items:center;gap:.75rem;flex-wrap:wrap}
+.grid{display:grid;gap:2.5rem;grid-template-columns:minmax(0,1fr)}
+@media(min-width:920px){.grid{grid-template-columns:minmax(0,1fr) 19rem;gap:3rem}}
+h2{font-size:1.05rem;font-weight:600;margin:0 0 .75rem;letter-spacing:-.01em}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:12px}
+.compose{padding:1.25rem;margin-bottom:2.5rem}
+.field{display:flex;gap:.5rem;flex-wrap:wrap}
+.field textarea{flex:1 1 16rem;min-width:0;padding:.75rem .9rem;border:1px solid var(--line);border-radius:8px;background:var(--bg);resize:none;line-height:1.4;min-height:4.5rem;max-height:10rem;overflow-y:auto}
+.field textarea::placeholder{color:var(--ink2)}
+.field .btn{align-self:flex-start}
+.btn{padding:.75rem 1.1rem;border-radius:8px;border:1px solid var(--line);background:transparent;cursor:pointer;font-weight:600;transition:background .15s,border-color .15s}
+.btn:hover{border-color:var(--ink2)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.btn.primary:hover{filter:brightness(1.08)}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+[hidden]{display:none!important}
+a.btn{text-decoration:none;display:inline-block;color:inherit}
+.btn.sm{padding:.3rem .7rem;font-size:.85rem;font-weight:500}
+.hint{margin:.6rem 0 0;font-size:.85rem;color:var(--ink2)}
+.err{margin:.75rem 0 0;padding:.7rem .9rem;border-radius:8px;background:var(--bad-soft);color:var(--bad);font-size:.92rem}
+.preview{margin-top:1.25rem;padding-top:1.25rem;border-top:1px solid var(--line);display:grid;gap:1rem}
+.preview h3{margin:0;font-size:1.15rem;font-weight:600;line-height:1.3;text-wrap:balance}
+.meta{margin:.25rem 0 0;color:var(--ink2);font-size:.9rem}
+.opts{display:flex;gap:1.5rem;flex-wrap:wrap;align-items:flex-end}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg button{border:0;background:transparent;padding:.5rem .85rem;cursor:pointer;border-right:1px solid var(--line)}
+.seg button:last-child{border-right:0}
+.seg button[aria-pressed="true"]{background:var(--accent-soft);color:var(--accent);font-weight:600}
+.lbl{display:block;font-size:.85rem;color:var(--ink2);margin-bottom:.3rem}
+.q-head{display:flex;justify-content:space-between;align-items:baseline}
+.q-head span{color:var(--ink2);font-size:.88rem}
+ul.q{list-style:none;margin:0;padding:0}
+.job{padding:1rem 0;border-top:1px solid var(--line)}
+.job:first-child{border-top:0}
+.row1{display:flex;justify-content:space-between;gap:1rem;align-items:flex-start}
+.job .t{font-weight:600;line-height:1.3;overflow-wrap:anywhere}
+.job .s{color:var(--ink2);font-size:.85rem;margin-top:.15rem}
+.rail{display:grid;grid-template-columns:repeat(5,1fr);gap:4px;margin:.8rem 0 .35rem}
+.rail i{display:block;height:6px;border-radius:3px;background:var(--track);overflow:hidden}
+.rail i b{display:block;height:100%;width:0;background:var(--accent);transition:width .35s cubic-bezier(.16,1,.3,1)}
+.rail i.done b{width:100%}
+.job.failed .rail i.cur b{background:var(--bad)}
+.names{display:grid;grid-template-columns:repeat(5,1fr);gap:4px;font-size:.75rem;color:var(--ink2)}
+.names span.on{color:var(--ink);font-weight:600}
+.stat{display:flex;justify-content:space-between;gap:1rem;font-size:.85rem;color:var(--ink2);margin-top:.5rem;flex-wrap:wrap}
+.job.failed .fail{margin-top:.6rem;padding:.65rem .85rem;border-radius:8px;background:var(--bad-soft);color:var(--bad);font-size:.9rem}
+.acts{display:flex;gap:.4rem;flex-shrink:0}
+.empty{padding:2rem 0;color:var(--ink2)}
+.empty strong{display:block;color:var(--ink);margin-bottom:.15rem}
+aside section{margin-bottom:2rem}
+.plat{list-style:none;margin:0;padding:0}
+.plat li{display:flex;justify-content:space-between;align-items:center;padding:.65rem 0;border-top:1px solid var(--line);gap:.75rem}
+.plat li:first-child{border-top:0}
+.plat small{display:block;color:var(--ink2);font-size:.8rem}
+.badge{font-size:.8rem;font-weight:600;padding:.15rem .55rem;border-radius:99px;white-space:nowrap}
+.badge.ok{background:color-mix(in srgb,var(--ok) 16%,transparent);color:var(--ok)}
+.badge.bad{background:color-mix(in srgb,var(--bad) 16%,transparent);color:var(--bad)}
+.badge.warn{background:color-mix(in srgb,var(--warn) 18%,transparent);color:var(--warn)}
+dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:.45rem 1rem;font-size:.92rem}
+dt{color:var(--ink2)}dd{margin:0;text-align:right}
+.foot{margin-top:1rem;font-size:.8rem;color:var(--ink2)}
+.pv-head{display:flex;gap:1rem;align-items:flex-start}
+.pth{width:128px;aspect-ratio:16/9;object-fit:cover;border-radius:8px;background:var(--track);flex:none}
+.jl{display:flex;gap:.85rem;min-width:0;align-items:flex-start}
+.jth{width:96px;aspect-ratio:16/9;object-fit:cover;border-radius:8px;background:var(--track);flex:none}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+@media (max-width:480px){.row1{flex-direction:column}.names{font-size:.68rem}.pth{width:96px}.jth{width:72px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Stashd</h1>
+    <div class="hd-r"><p>Private downloader running on <span id="host"></span></p><button class="btn sm" id="theme" type="button"></button></div>
+  </header>
+
+  <div class="grid">
+    <main>
+      <section class="panel compose" aria-labelledby="add">
+        <h2 id="add">Add a video</h2>
+        <div class="field">
+          <textarea id="url" rows="1" autocomplete="off" spellcheck="false" aria-label="Video links" placeholder="Paste a link, or several links (one per line) from YouTube, TikTok, Instagram or Facebook"></textarea>
+          <button class="btn" id="check">Check link</button>
+        </div>
+        <p><button class="btn sm" id="expand" title="Paste a channel, profile or playlist link, then press this to list its videos">List a channel or playlist</button></p>
+        <div id="err" role="alert"></div>
+        <div id="preview" hidden></div>
+      </section>
+
+      <section aria-labelledby="qh">
+        <div class="q-head"><h2 id="qh">Queue</h2><span id="count" aria-live="polite"></span></div>
+        <ul class="q" id="queue"></ul>
+      </section>
+    </main>
+
+    <aside>
+      <section aria-labelledby="ph">
+        <h2 id="ph">Platform health</h2>
+        <ul class="plat" id="plat"></ul>
+      </section>
+      <section aria-labelledby="sh">
+        <h2 id="sh">This server</h2>
+        <dl id="sys"><dt>Download workers</dt><dd>…</dd></dl>
+      </section>
+      <p class="foot">Only download content you own or have permission to save.</p>
+    </aside>
+  </div>
+</div>
+
+<script>
+const API="/api/v1";
+const DEFAULT_HINT="Public videos from YouTube, TikTok, Instagram and Facebook. Files are deleted automatically.";
+const STAGES=["Queued","Extracting","Downloading","Processing","Done"];
+const STAGE_IDX={queued:0,extracting:1,downloading:2,processing:3,done:4};
+const ACTIVE=["queued","extracting","downloading","processing"];
+const SITE_BY=[["youtube.com|youtu.be","YouTube"],["tiktok.com","TikTok"],["instagram.com","Instagram"],["facebook.com|fb.watch","Facebook"]];
+let mode="video",qual="1080p",cur=null,bulk=null,jobs=new Map();
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const q_label=q=>/^\d/.test(q)?q:q.toUpperCase();
+const dur=s=>Math.floor(s/60)+":"+String(Math.floor(s%60)).padStart(2,"0");
+const mb=b=>b==null?"?":b>=1e9?(b/1e9).toFixed(1)+" GB":Math.max(1,Math.round(b/1e6))+" MB";
+const days=t=>Math.max(0,Math.ceil((t*1000-Date.now())/864e5));
+const urlsIn=t=>[...new Set((t.match(/https?:\/\/[^\s"'<>]+/g)||[]).map(u=>u.replace(/[),.;]+$/,"")))];
+function siteOf(u){try{const h=new URL(u).hostname;for(const[p,n]of SITE_BY)if(p.split("|").some(d=>h===d||h.endsWith("."+d)))return n}catch{}return "Other"}
+function grow(){const t=$("#url");t.style.height="auto";t.style.height=Math.min(t.scrollHeight,160)+"px"}
+function setHint(t){$("#hint").textContent=t||DEFAULT_HINT}
+
+async function api(path,opt={}){
+  let r;
+  try{r=await fetch(API+path,{...opt,headers:{"Content-Type":"application/json",...(opt.headers||{})}})}
+  catch{throw {title:"Server unreachable",message:"Could not reach the server. Check that it is running."}}
+  if(r.status===204)return null;
+  let body=null;try{body=await r.json()}catch{}
+  if(!r.ok)throw body?.error||{title:"Request failed",message:typeof body?.detail==="string"?body.detail:"HTTP "+r.status};
+  return body;
+}
+function showErr(e){$("#err").innerHTML=e?`<p class="err"><strong>${esc(e.title)}.</strong> ${esc(e.message)}</p>`:""}
+function busy(b,on,txt){b.disabled=on;if(txt!=null)b.dataset.t=b.dataset.t||b.textContent,b.textContent=on?txt:b.dataset.t}
+
+async function check(){
+  const text=$("#url").value.trim();if(!text)return;
+  const urls=urlsIn(text);showErr(null);setHint();
+  if(urls.length>1){bulk=urls;cur=null;mode="video";qual="720p";renderBulk();return}
+  bulk=null;
+  const b=$("#check");busy(b,true,"Checking…");
+  try{const url=urls[0]||text;cur={url,...await api("/probe",{method:"POST",body:JSON.stringify({url})})};
+    mode="video";qual=cur.video_qualities[0]||"720p";renderPreview()}
+  catch(e){cur=null;$("#preview").hidden=true;showErr(e)}
+  finally{busy(b,false)}
+}
+function seg(label,id,items,sel,attr){
+  return `<div><span class="lbl" id="${id}">${label}</span><div class="seg" role="group" aria-labelledby="${id}">
+    ${items.map(o=>`<button data-${attr}="${o}" aria-pressed="${o===sel}">${attr==="mode"?o[0].toUpperCase()+o.slice(1):q_label(o)}</button>`).join("")}</div></div>`}
+function renderPreview(){
+  const pv=$("#preview");pv.hidden=false;pv.className="preview";
+  const opts=mode==="video"?cur.video_qualities:cur.audio_qualities;
+  if(!opts.includes(qual))qual=opts[0];
+  const est=cur.est_bytes?.[qual];
+  const th=cur.thumbnail&&/^https:/.test(cur.thumbnail)?`<img class="pth" src="${esc(cur.thumbnail)}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">`:"";
+  pv.innerHTML=`<div class="pv-head">${th}<div><h3>${esc(cur.title)}</h3><p class="meta">${esc(cur.site_name)}${cur.uploader?" · "+esc(cur.uploader):""}${cur.duration?" · "+dur(cur.duration):""}</p></div></div>
+  <div class="opts">${seg("Type","l1",["video","audio"],mode,"mode")}${seg("Quality","l2",opts,qual,"q")}
+    <button class="btn primary" id="go">Download${est?" · about "+mb(est):""}</button></div>`;
+}
+function renderBulk(){
+  const pv=$("#preview");pv.hidden=false;pv.className="preview";
+  const opts=mode==="video"?["1080p","720p","480p"]:["mp3","m4a"];
+  if(!opts.includes(qual))qual=opts[0];
+  const c={};bulk.forEach(u=>{const n=siteOf(u);c[n]=(c[n]||0)+1});
+  pv.innerHTML=`<div><h3>${bulk.length} links</h3><p class="meta">${Object.entries(c).map(([n,k])=>esc(n)+" "+k).join(" · ")}. Each one is checked when its turn comes.</p></div>
+  <div class="opts">${seg("Type","l1",["video","audio"],mode,"mode")}${seg("Quality","l2",opts,qual,"q")}
+    <button class="btn primary" id="goall">Add all ${bulk.length}</button></div>`;
+}
+function clearForm(sent){if($("#url").value!==sent)return;  // the user already pasted something new
+  $("#url").value="";grow();cur=null;bulk=null;$("#preview").hidden=true;showErr(null)}
+async function addJob(){
+  const b=$("#go"),sent=$("#url").value;b.disabled=true;
+  try{const j=await api("/jobs",{method:"POST",body:JSON.stringify({url:cur.url,kind:mode,quality:qual})});
+    jobs.set(j.id,j);render();clearForm(sent)}
+  catch(e){showErr(e);b.disabled=false}
+}
+async function addAll(){
+  const b=$("#goall"),sent=$("#url").value;b.disabled=true;
+  try{
+    const r=await api("/jobs/bulk",{method:"POST",body:JSON.stringify({urls:bulk,kind:mode,quality:qual})});
+    r.results.forEach(x=>x.job&&jobs.set(x.job.id,x.job));render();
+    const bad=r.results.filter(x=>x.error);
+    if(!bad.length){clearForm(sent);return}
+    $("#url").value=bad.map(x=>x.url).join("\n");grow();bulk=bad.map(x=>x.url);renderBulk();
+    $("#err").innerHTML=`<p class="err"><strong>${bad.length} of ${r.results.length} skipped.</strong> ${esc(bad.slice(0,3).map(x=>x.error.title+" ("+x.url.slice(0,40)+")").join("; "))}${bad.length>3?"…":""}. They are left in the box.</p>`;
+  }catch(e){showErr(e);b.disabled=false}
+}
+async function expand(){
+  const urls=urlsIn($("#url").value);
+  if(urls.length!==1){showErr({title:"One link needed",message:"Paste a single channel, profile or playlist link first."});return}
+  const b=$("#expand");busy(b,true,"Listing…");showErr(null);
+  try{
+    const r=await api("/expand",{method:"POST",body:JSON.stringify({url:urls[0]})});
+    if(!r.count){showErr({title:"Nothing found",message:"No videos were listed. Some profiles need a cookie file."});return}
+    $("#url").value=r.items.map(x=>x.url).join("\n");grow();
+    await check();
+    setHint(`Found ${r.count} video${r.count>1?"s":""}${r.capped?" (the limit was reached, so there may be more)":""}. Remove any lines you don't want, then add them.`);
+  }catch(e){showErr(e)}finally{busy(b,false)}
+}
+
+function render(){
+  const list=[...jobs.values()].sort((a,b)=>b.created_at-a.created_at);
+  const act=list.filter(j=>ACTIVE.includes(j.state)).length;
+  $("#count").textContent=list.length?`${act} active, ${list.length} total`:"";
+  $("#queue").innerHTML=list.length?list.map(jobHtml).join("")
+    :`<li class="empty"><strong>Nothing in the queue.</strong></li>`;
+}
+function jobHtml(j){
+  const failed=j.state==="failed",done=j.state==="done"||j.state==="expired";
+  const st=done?4:(STAGE_IDX[j.stage]??0);
+  const rail=STAGES.map((_,i)=>{
+    const d=i<st||done,isCur=i===st&&!done;
+    const w=isCur&&i===2&&!failed?` style="width:${Math.round(j.percent)}%"`:isCur&&!failed?` style="width:50%"`:"";
+    return `<i class="${d?"done":""}${isCur?" cur":""}"><b${w}></b></i>`}).join("");
+  const names=STAGES.map((s,i)=>`<span class="${i===st?"on":""}">${s}</span>`).join("");
+  let stat;
+  if(j.state==="done")stat=`<span>Saved · ${mb(j.size_bytes)}</span><span>Deleted in ${days(j.expires_at)} days</span>`;
+  else if(j.state==="expired")stat=`<span>File deleted</span>`;
+  else if(failed)stat=`<span>Stopped while ${(j.stage||"working").replace("queued","waiting")}</span>`;
+  else if(j.state==="cancelled")stat=`<span>Cancelled</span>`;
+  else if(j.state==="downloading")stat=`<span>${Math.round(j.percent)}% · ${mb(j.bytes)} of ${mb(j.total)}</span><span>${j.speed_bps?(j.speed_bps/1e6).toFixed(1)+" MB/s":""}</span>`;
+  else stat=`<span>${STAGES[STAGE_IDX[j.state]]}…${j.attempt>1?" (attempt "+j.attempt+")":""}</span>`;
+  const btns=j.state==="done"?`<a class="btn sm" href="${API}/jobs/${j.id}/file" download>Save file</a><button class="btn sm" data-del="${j.id}">Remove</button>`
+    :["failed","cancelled","expired"].includes(j.state)?`<button class="btn sm" data-retry="${j.id}">Retry</button><button class="btn sm" data-del="${j.id}">Remove</button>`
+    :`<button class="btn sm" data-cancel="${j.id}">Cancel</button>`;
+  const e=j.error;
+  const th=j.thumb?`<img class="jth" src="${API}/jobs/${j.id}/thumb" alt="" loading="lazy" onerror="this.remove()">`:"";
+  return `<li class="job ${failed?"failed":""}"><div class="row1"><div class="jl">${th}<div><div class="t">${esc(j.title||"Fetching details…")}</div>
+    <div class="s">${esc(j.site_name)} · ${esc(q_label(j.quality))}</div></div></div><div class="acts">${btns}</div></div>
+    <div class="rail" aria-hidden="true">${rail}</div><div class="names" aria-hidden="true">${names}</div>
+    <div class="stat">${stat}</div>${e?`<div class="fail"><strong>${esc(e.title)}.</strong> ${esc(e.message)}</div>`:""}</li>`;
+}
+
+async function loadSide(){
+  try{
+    const [p,s]=await Promise.all([api("/platforms/health"),api("/system")]);
+    $("#plat").innerHTML=p.map(x=>`<li><div>${esc(x.name)}<small>${esc(x.detail)}</small></div><span class="badge ${x.status}">${esc(x.label)}</span></li>`).join("");
+    $("#sys").innerHTML=`<dt>Download workers</dt><dd>${s.workers.busy} of ${s.workers.total} busy</dd>
+      <dt>Extractor</dt><dd>${esc(s.engine.name)} ${esc(s.engine.version)}</dd>
+      <dt>Files deleted after</dt><dd>${s.retention_days} days</dd>
+      <dt>Storage used</dt><dd>${mb(s.storage.used_bytes)} of ${mb(s.storage.total_bytes)}</dd>`;
+  }catch{}
+}
+async function loadJobs(){try{const l=await api("/jobs");jobs=new Map(l.map(j=>[j.id,j]));render()}catch{}}
+function connect(){
+  const es=new EventSource(API+"/events");
+  es.addEventListener("job",e=>{const j=JSON.parse(e.data);jobs.set(j.id,j);render()});
+  es.addEventListener("removed",e=>{jobs.delete(JSON.parse(e.data).id);render()});
+  es.onopen=loadJobs;  // refetch after every (re)connect so nothing is missed
+}
+
+$("#check").onclick=check;
+$("#expand").onclick=expand;
+$("#url").addEventListener("input",grow);
+$("#url").addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();check()}});
+document.addEventListener("click",async e=>{
+  const b=e.target.closest("button");if(!b)return;const d=b.dataset;
+  try{
+    if(d.mode){mode=d.mode;if(bulk){qual=mode==="video"?"720p":"mp3";renderBulk()}else{qual=mode==="video"?cur.video_qualities[0]:cur.audio_qualities[0];renderPreview()}}
+    else if(d.q){qual=d.q;bulk?renderBulk():renderPreview()}
+    else if(b.id==="go")await addJob();
+    else if(b.id==="goall")await addAll();
+    else if(d.del)await api("/jobs/"+d.del,{method:"DELETE"});
+    else if(d.cancel)await api("/jobs/"+d.cancel+"/cancel",{method:"POST"});
+    else if(d.retry)jobs.set(d.retry,await api("/jobs/"+d.retry+"/retry",{method:"POST"})),render();
+  }catch(err){showErr(err)}
+});
+$("#host").textContent=location.host;
+const THEMES=["system","light","dark"],THEME_LABEL={system:"Theme: Auto",light:"Theme: Light",dark:"Theme: Dark"};
+let theme="system";try{const t=localStorage.getItem("stashd-theme");if(THEMES.includes(t))theme=t}catch{}
+function applyTheme(){
+  const r=document.documentElement;
+  if(theme==="system")delete r.dataset.theme;else r.dataset.theme=theme;
+  $("#theme").textContent=THEME_LABEL[theme];
+  $("#theme").title="Colour theme: Auto follows your system. Click to switch.";
+}
+$("#theme").onclick=()=>{theme=THEMES[(THEMES.indexOf(theme)+1)%3];try{if(theme==="system")localStorage.removeItem("stashd-theme");else localStorage.setItem("stashd-theme",theme)}catch{}applyTheme()};
+applyTheme();
+render();loadJobs();loadSide();connect();setInterval(loadSide,30000);
+setInterval(render,60000);
+</script>
+</body>
+</html>
