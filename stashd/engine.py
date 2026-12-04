@@ -1,0 +1,237 @@
+"""The only module that knows about yt-dlp. Everything else talks to the Engine interface,
+so a fallback provider (for example a Cobalt instance) can be added without touching the rest."""
+import logging
+import re
+import time
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Callable, Optional
+from urllib.parse import urlsplit
+
+from .config import Settings
+from .errors import AppError, classify
+
+log = logging.getLogger("stashd.engine")
+
+VIDEO_HEIGHTS = (1080, 720, 480)
+AUDIO_BYTES_PER_S = {"mp3": 24_000, "m4a": 16_000}  # rough 192 / 128 kbps, only for size estimates
+
+
+class Cancelled(Exception):
+    pass
+
+
+@dataclass
+class Probe:
+    title: str
+    uploader: str
+    duration: int
+    thumbnail: Optional[str] = None
+    video_qualities: list = field(default_factory=lambda: [f"{h}p" for h in VIDEO_HEIGHTS])
+    est_bytes: dict = field(default_factory=dict)  # quality -> approx bytes or None
+
+
+@dataclass
+class Request:
+    kind: str     # video | audio
+    quality: str  # 1080p | 720p | 480p | mp3 | m4a
+
+
+@dataclass
+class Progress:
+    done: int
+    total: Optional[int]
+    speed: Optional[float]
+    eta: Optional[int]
+
+
+ProgressCb = Callable[[Progress], None]
+StageCb = Callable[[str], None]
+CancelCb = Callable[[], bool]
+
+
+class YtDlpEngine:
+    name = "yt-dlp"
+
+    def __init__(self, s: Settings):
+        import yt_dlp  # imported lazily so the demo engine works without it
+
+        self.yt, self.s = yt_dlp, s
+        self.version = yt_dlp.version.__version__
+
+    def _opts(self, site: str) -> dict:
+        o = {
+            "quiet": True, "no_warnings": True, "noplaylist": True,
+            "socket_timeout": 20, "retries": 3, "fragment_retries": 3,
+            "max_filesize": self.s.max_filesize_mb * 1024 * 1024,
+            "match_filter": self.yt.utils.match_filter_func(f"duration <=? {self.s.max_duration_s}"),
+        }
+        cookies = self.s.cookies_dir / f"{site}.txt"  # per-site profile: cookie-less unless you add the file
+        if cookies.is_file():
+            o["cookiefile"] = str(cookies)
+        return o
+
+    def probe(self, url: str, site: str) -> Probe:
+        try:
+            with self.yt.YoutubeDL({**self._opts(site), "skip_download": True}) as y:
+                info = y.extract_info(url, download=False)
+        except Exception as e:
+            raise classify(e)
+        if info and info.get("entries"):
+            info = next(iter(info["entries"]), None)
+        if not info:
+            raise AppError("private_or_removed")
+        dur = int(info.get("duration") or 0)
+        if dur and dur > self.s.max_duration_s:
+            raise AppError("too_long")
+
+        fmts = info.get("formats") or []
+        size = lambda f: f.get("filesize") or f.get("filesize_approx")
+        vids = [f for f in fmts if f.get("vcodec") not in (None, "none")]
+        auds = [f for f in fmts if f.get("acodec") not in (None, "none") and f.get("vcodec") in (None, "none")]
+        best_a = max(auds, key=lambda f: f.get("abr") or 0, default=None)
+        maxh = max((f.get("height") or 0 for f in vids), default=0)
+        offered = [h for h in VIDEO_HEIGHTS if maxh >= h] or ([480] if maxh else list(VIDEO_HEIGHTS))
+        est: dict = {}
+        for h in offered:
+            c = [f for f in vids if (f.get("height") or 0) <= h]
+            best = max(c, key=lambda f: ((f.get("height") or 0), f.get("tbr") or 0), default=None)
+            s = size(best) if best else None
+            if s and best_a and best.get("acodec") in (None, "none"):
+                s += size(best_a) or 0
+            est[f"{h}p"] = s
+        for a, rate in AUDIO_BYTES_PER_S.items():
+            est[a] = dur * rate if dur else None
+        return Probe(
+            title=info.get("title") or "Untitled", uploader=info.get("uploader") or info.get("channel") or "",
+            duration=dur, thumbnail=info.get("thumbnail"),
+            video_qualities=[f"{h}p" for h in offered], est_bytes=est,
+        )
+
+    def expand(self, url: str, site: str, limit: int) -> list:
+        """List the videos behind a channel, profile or playlist link (flat: no per-video requests)."""
+        if site == "youtube" and re.fullmatch(r"/(@[^/]+|channel/[^/]+|c/[^/]+|user/[^/]+)", urlsplit(url).path):
+            url = url.rstrip("/") + "/videos"  # the channel root only lists tabs, not videos
+        o = {**self._opts(site), "noplaylist": False, "extract_flat": "in_playlist", "skip_download": True,
+             "playlistend": limit}
+        o.pop("match_filter", None)
+        o.pop("max_filesize", None)
+        try:
+            with self.yt.YoutubeDL(o) as y:
+                info = y.extract_info(url, download=False)
+        except Exception as e:
+            raise classify(e)
+        out: list = []
+
+        def walk(e):
+            if not e or len(out) >= limit:
+                return
+            if e.get("entries") is not None:
+                for x in e["entries"]:
+                    walk(x)
+                return
+            link = e.get("webpage_url") or e.get("url")
+            if link and str(link).startswith("http"):
+                out.append({"url": link, "title": e.get("title") or ""})
+
+        walk(info)
+        return out
+
+    def download(self, url: str, site: str, req: Request, workdir: Path,
+                 on_progress: ProgressCb, on_stage: StageCb, cancelled: CancelCb) -> Path:
+        def hook(d):
+            if cancelled():
+                raise Cancelled()
+            if d.get("status") == "downloading":
+                total = d.get("total_bytes") or d.get("total_bytes_estimate")
+                on_progress(Progress(d.get("downloaded_bytes") or 0, total, d.get("speed"), d.get("eta")))
+
+        def pp_hook(d):
+            if d.get("status") == "started":
+                on_stage("processing")
+
+        o = {**self._opts(site), "outtmpl": str(workdir / "%(id)s.%(ext)s"),
+             "progress_hooks": [hook], "postprocessor_hooks": [pp_hook]}
+        if req.kind == "video":
+            h = int(req.quality.rstrip("p"))
+            o["format"] = f"bv*[height<={h}]+ba/b[height<={h}]/b"
+            o["merge_output_format"] = "mp4"
+        else:
+            o["format"] = "ba/b"
+            o["postprocessors"] = [{"key": "FFmpegExtractAudio", "preferredcodec": req.quality, "preferredquality": "192"}]
+        try:
+            with self.yt.YoutubeDL(o) as y:
+                info = y.extract_info(url, download=True)
+        except Cancelled:
+            raise
+        except Exception as e:
+            ei = getattr(e, "exc_info", None) or (None, None, None)
+            if isinstance(e.__cause__, Cancelled) or isinstance(ei[1], Cancelled):
+                raise Cancelled()
+            raise classify(e)
+        if info is None:
+            raise AppError("too_long")  # rejected by match_filter
+        files = [p for p in workdir.iterdir() if p.is_file() and p.suffix not in (".part", ".ytdl", ".temp")]
+        if not files:
+            raise AppError("too_large")  # max_filesize skips silently
+        return max(files, key=lambda p: p.stat().st_size)
+
+
+class DemoEngine:
+    """Simulated engine so the whole pipeline (queue, progress, retention) runs with no network and no yt-dlp."""
+    name = "demo"
+    version = "demo"
+    _TITLES = {
+        "youtube": ("Rainforest at dawn, 4K time-lapse", "Canopy Films", 252, 410),
+        "tiktok": ("Sourdough in 23 seconds", "@maker", 23, 14),
+        "instagram": ("Studio tour, reel", "@studio.notes", 41, 22),
+        "facebook": ("Harbour market, public video", "Harbour Market", 125, 48),
+    }
+
+    def __init__(self, s: Settings):
+        self.s = s
+
+    def probe(self, url: str, site: str) -> Probe:
+        if "private" in url.lower():
+            raise AppError("login_required" if site == "instagram" else "private_or_removed")
+        title, by, dur, mb = self._TITLES[site]
+        mb_bytes = mb * 1_000_000
+        est = {"1080p": mb_bytes, "720p": int(mb_bytes * .6), "480p": int(mb_bytes * .35),
+               "mp3": int(mb_bytes * .12), "m4a": int(mb_bytes * .14)}
+        time.sleep(0.4)
+        return Probe(title=title, uploader=by, duration=dur, est_bytes=est)
+
+    def expand(self, url, site, limit):
+        u = url.lower()
+        if any(k in u for k in ("/video/", "watch?v=", "/reel/", "/shorts/")) or not any(
+                k in u for k in ("channel", "playlist", "/@", "/user/", "/c/")):
+            return [{"url": url, "title": ""}]
+        pat = {"youtube": "https://www.youtube.com/watch?v=demo{}", "tiktok": "https://www.tiktok.com/@maker/video/70000000{}",
+               "instagram": "https://www.instagram.com/reel/demo{}/", "facebook": "https://www.facebook.com/reel/90000{}"}[site]
+        return [{"url": pat.format(i), "title": f"Demo video {i}"} for i in range(1, min(limit, 6) + 1)]
+
+    def download(self, url, site, req, workdir, on_progress, on_stage, cancelled) -> Path:
+        total = self._TITLES[site][3] * 1_000_000
+        steps = 24
+        for i in range(steps + 1):
+            if cancelled():
+                raise Cancelled()
+            on_progress(Progress(total * i // steps, total, 2_400_000.0, max(0, (steps - i) // 4)))
+            time.sleep(0.15)
+        on_stage("processing")
+        time.sleep(0.6)
+        ext = "mp4" if req.kind == "video" else req.quality
+        out = workdir / f"demo.{ext}"
+        out.write_bytes(b"stashd demo file\n" * 64)
+        return out
+
+
+def make_engine(s: Settings):
+    if s.engine in ("auto", "yt-dlp"):
+        try:
+            return YtDlpEngine(s)
+        except ImportError:
+            if s.engine == "yt-dlp":
+                raise
+            log.warning("yt-dlp is not installed; running the demo engine. Nothing will really download.")
+    return DemoEngine(s)

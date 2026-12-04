@@ -1,0 +1,4 @@
+fastapi>=0.110
+opentelemetry-api<1.46   # 1.46.0 changed get_logger() and breaks FastAPI's built-in telemetry; remove once FastAPI supports it
+uvicorn[standard]>=0.29
+yt-dlp[default]

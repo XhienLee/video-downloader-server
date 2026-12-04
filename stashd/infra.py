@@ -1,0 +1,201 @@
+"""Small replaceable infrastructure pieces. Each has a narrow interface so it can be swapped
+(Storage -> S3/MinIO, EventBus -> Redis pub/sub, Health -> shared store) without touching the pipeline."""
+import asyncio
+import ipaddress
+import shutil
+import socket
+import time
+import urllib.error
+import urllib.request
+from urllib.parse import urljoin, urlsplit
+from collections import defaultdict, deque
+from pathlib import Path
+from typing import Optional
+
+
+# ---------- storage ----------
+class LocalStorage:
+    """put / path / delete / usage. An S3 version adds presign_get() and the API redirects to it."""
+
+    def __init__(self, root: Path):
+        self.root = root.resolve()
+        self.root.mkdir(parents=True, exist_ok=True)
+
+    def path(self, key: str) -> Path:
+        p = (self.root / key).resolve()
+        if self.root not in p.parents:
+            raise ValueError("bad storage key")
+        return p
+
+    def put(self, key: str, src: Path) -> int:
+        dest = self.path(key)
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        shutil.move(str(src), dest)
+        return dest.stat().st_size
+
+    def delete(self, key: str) -> None:
+        p = self.path(key)
+        p.unlink(missing_ok=True)
+        try:
+            p.parent.rmdir()
+        except OSError:
+            pass
+
+    def usage(self) -> tuple[int, int]:
+        used = sum(f.stat().st_size for f in self.root.rglob("*") if f.is_file())
+        return used, shutil.disk_usage(self.root).total
+
+
+# ---------- events ----------
+class EventBus:
+    """Fan-out of job events to SSE subscribers. publish() is safe to call from worker threads."""
+
+    def __init__(self):
+        self.subs: set[asyncio.Queue] = set()
+        self.loop: Optional[asyncio.AbstractEventLoop] = None
+        self.seq = 0
+
+    def bind(self, loop: asyncio.AbstractEventLoop):
+        self.loop = loop
+
+    def publish(self, event: str, data: dict):
+        if self.loop:
+            self.loop.call_soon_threadsafe(self._fanout, event, data)
+
+    def _fanout(self, event: str, data: dict):
+        self.seq += 1
+        for q in list(self.subs):
+            try:
+                q.put_nowait((self.seq, event, data))
+            except asyncio.QueueFull:
+                self.subs.discard(q)  # slow consumer dropped; the browser reconnects and refetches
+
+    def subscribe(self) -> asyncio.Queue:
+        q: asyncio.Queue = asyncio.Queue(maxsize=500)
+        self.subs.add(q)
+        return q
+
+    def unsubscribe(self, q: asyncio.Queue):
+        self.subs.discard(q)
+
+
+# ---------- platform health + circuit breaker ----------
+PLATFORM_CODES = {"extractor_broken", "bot_check", "rate_limited"}  # failures that are the platform's fault
+COOLDOWN_S = 300
+
+
+def cookie_days_left(path: Path) -> Optional[int]:
+    """Days until the earliest-expiring cookie in a Netscape cookies.txt, or None if no file / no expiry."""
+    if not path.is_file():
+        return None
+    soon = None
+    for line in path.read_text(errors="ignore").splitlines():
+        parts = line.split("\t")
+        if len(parts) >= 7 and (not line.startswith("#") or line.startswith("#HttpOnly_")):
+            try:
+                exp = int(parts[4])
+            except ValueError:
+                continue
+            if exp > 0:
+                soon = exp if soon is None else min(soon, exp)
+    return None if soon is None else max(0, int((soon - time.time()) // 86400))
+
+
+class Health:
+    def __init__(self, window: int = 20):
+        self.win: dict[str, deque] = defaultdict(lambda: deque(maxlen=window))
+        self.opened: dict[str, float] = {}
+
+    def record(self, site: str, code: Optional[str] = None):
+        self.win[site].append((time.time(), code))
+        if code is None:
+            self.opened.pop(site, None)
+            return
+        w = self.win[site]
+        bad = sum(1 for _, c in w if c in PLATFORM_CODES)
+        if len(w) >= 5 and bad / len(w) >= 0.7:
+            self.opened[site] = time.time()
+
+    def is_open(self, site: str) -> bool:
+        t = self.opened.get(site)
+        return t is not None and time.time() - t < COOLDOWN_S
+
+    def allow(self, site: str) -> bool:
+        """Closed: yes. Open: no. After the cooldown one trial job is let through (half-open)."""
+        t = self.opened.get(site)
+        if t is None:
+            return True
+        if time.time() - t < COOLDOWN_S:
+            return False
+        self.opened[site] = time.time()
+        return True
+
+    def snapshot(self, site: str, cookie_days: Optional[int]) -> dict:
+        w = self.win[site]
+        ok = sum(1 for _, c in w if c is None)
+        recent_login = any(c == "login_required" and time.time() - t < 3600 for t, c in w)
+        if self.is_open(site):
+            return {"status": "bad", "label": "Paused", "detail": "Too many platform errors; retrying in a few minutes"}
+        if recent_login:
+            d = "No cookie file for this site yet" if cookie_days is None else f"Cookie file expires in {cookie_days} days"
+            return {"status": "warn", "label": "Needs login", "detail": d}
+        if cookie_days is not None and cookie_days <= 3:
+            return {"status": "warn", "label": "Cookie expiring", "detail": f"Cookie file expires in {cookie_days} days"}
+        detail = f"{ok} of last {len(w)} succeeded" if w else "No downloads yet"
+        return {"status": "ok", "label": "Healthy", "detail": detail}
+
+
+# ---------- thumbnails ----------
+def image_mime(head: bytes) -> Optional[str]:
+    """Only these formats are ever stored or served (no SVG, which can carry scripts)."""
+    if head.startswith(b"\xff\xd8\xff"):
+        return "image/jpeg"
+    if head.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "image/png"
+    if head[:4] == b"RIFF" and head[8:12] == b"WEBP":
+        return "image/webp"
+    if head[:6] in (b"GIF87a", b"GIF89a"):
+        return "image/gif"
+    return None
+
+
+def _public_host(host: str) -> bool:
+    try:
+        infos = socket.getaddrinfo(host, 443, type=socket.SOCK_STREAM)
+    except OSError:
+        return False
+    return bool(infos) and all(ipaddress.ip_address(i[4][0]).is_global for i in infos)
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *a, **k):
+        return None
+
+
+def fetch_thumbnail(url: str, dest: Path, max_bytes: int = 2_000_000, timeout: int = 8) -> bool:
+    """Download a thumbnail the platform listed for a video. https only, public addresses only
+    (so a crafted link can't make the server call its own network), every redirect re-checked,
+    size capped, and the bytes must really be an image."""
+    opener = urllib.request.build_opener(_NoRedirect)
+    for _ in range(4):
+        u = urlsplit(url)
+        if u.scheme != "https" or not u.hostname or u.port not in (None, 443) or not _public_host(u.hostname):
+            return False
+        try:
+            with opener.open(urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"}), timeout=timeout) as r:
+                data = r.read(max_bytes + 1)
+            break
+        except urllib.error.HTTPError as e:
+            loc = e.headers.get("Location") if e.code in (301, 302, 303, 307, 308) else None
+            if not loc:
+                return False
+            url = urljoin(url, loc)
+        except Exception:
+            return False
+    else:
+        return False
+    if len(data) > max_bytes or not image_mime(data[:12]):
+        return False
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    dest.write_bytes(data)
+    return True
