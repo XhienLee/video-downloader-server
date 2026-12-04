@@ -1,0 +1,53 @@
+"""All configuration comes from environment variables (see README)."""
+import os
+from dataclasses import dataclass
+from pathlib import Path
+
+
+def _i(name: str, default: int) -> int:
+    return int(os.getenv(name, default))
+
+
+@dataclass(frozen=True)
+class Settings:
+    data_dir: Path = Path(os.getenv("STASHD_DATA", "./data"))
+    engine: str = os.getenv("STASHD_ENGINE", "auto")  # auto | yt-dlp | demo
+    workers: int = _i("STASHD_WORKERS", 3)
+    per_site_concurrency: int = _i("STASHD_PER_SITE", 2)
+    min_interval_s: float = float(os.getenv("STASHD_MIN_INTERVAL", "1.5"))
+    retention_days: int = _i("STASHD_RETENTION_DAYS", 7)
+    max_duration_s: int = _i("STASHD_MAX_DURATION", 7200)
+    max_filesize_mb: int = _i("STASHD_MAX_FILESIZE_MB", 4096)
+    probe_ttl_s: int = _i("STASHD_PROBE_TTL", 300)
+    rate_per_min: int = _i("STASHD_RATE_PER_MIN", 30)
+    trust_proxy: bool = os.getenv("STASHD_TRUST_PROXY", "0") == "1"  # read client IP from the last X-Forwarded-For hop
+    min_free_mb: int = _i("STASHD_MIN_FREE_MB", 1024)
+    max_active_jobs: int = _i("STASHD_MAX_ACTIVE_JOBS", 100)
+    export_dir: str = os.getenv("STASHD_EXPORT_DIR", "")  # if set, finished files are also copied to <dir>/<Site>/<uploader>/
+    max_bulk: int = _i("STASHD_MAX_BULK", 50)              # links per bulk request
+    max_expand: int = _i("STASHD_MAX_EXPAND", 50)          # videos listed from one channel or playlist
+    max_attempts: int = _i("STASHD_MAX_ATTEMPTS", 3)
+    backoff_s: tuple = tuple(int(x) for x in os.getenv("STASHD_BACKOFF", "30,120,600").split(","))
+
+    @property
+    def db_path(self) -> Path:
+        return self.data_dir / "stashd.db"
+
+    @property
+    def files_dir(self) -> Path:
+        return self.data_dir / "files"
+
+    @property
+    def thumbs_dir(self) -> Path:
+        return self.data_dir / "thumbs"
+
+    @property
+    def tmp_dir(self) -> Path:
+        return self.data_dir / "tmp"
+
+    @property
+    def cookies_dir(self) -> Path:
+        return self.data_dir / "cookies"  # one Netscape-format file per site: youtube.txt, instagram.txt ...
+
+
+settings = Settings()
