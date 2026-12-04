@@ -6,7 +6,6 @@ from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from .errors import AppError
 
-# site key -> (display name, allowed registrable domains)
 SITES = {
     "youtube": ("YouTube", ("youtube.com", "youtu.be", "youtube-nocookie.com")),
     "tiktok": ("TikTok", ("tiktok.com",)),

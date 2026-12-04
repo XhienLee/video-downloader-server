@@ -27,8 +27,9 @@ class Probe:
     uploader: str
     duration: int
     thumbnail: Optional[str] = None
+    channel_url: Optional[str] = None
     video_qualities: list = field(default_factory=lambda: [f"{h}p" for h in VIDEO_HEIGHTS])
-    est_bytes: dict = field(default_factory=dict)  # quality -> approx bytes or None
+    est_bytes: dict = field(default_factory=dict)
 
 
 @dataclass
@@ -48,6 +49,33 @@ class Progress:
 ProgressCb = Callable[[Progress], None]
 StageCb = Callable[[str], None]
 CancelCb = Callable[[], bool]
+
+
+def _https(u) -> Optional[str]:
+    return u if isinstance(u, str) and u.startswith("https://") else None
+
+
+def _pick_thumb(e: dict) -> Optional[str]:
+    """A card-sized thumbnail: the first one 200-700px wide, else the last (usually the largest)."""
+    thumbs = [t for t in (e.get("thumbnails") or []) if _https(t.get("url"))]
+    for t in thumbs:
+        if 200 <= (t.get("width") or 0) <= 700:
+            return t["url"]
+    return thumbs[-1]["url"] if thumbs else _https(e.get("thumbnail"))
+
+
+def _pick_avatar(info: dict) -> Optional[str]:
+    thumbs = [t for t in (info.get("thumbnails") or []) if _https(t.get("url")) and "avatar" in str(t.get("id", ""))]
+    thumbs.sort(key=lambda t: (t.get("id") != "avatar_uncropped", -(t.get("width") or 0)))
+    return thumbs[0]["url"] if thumbs else None
+
+
+def _upload_date(e: dict) -> Optional[str]:
+    d = e.get("upload_date")
+    if d and re.fullmatch(r"\d{8}", str(d)):
+        return str(d)
+    ts = e.get("timestamp") or e.get("release_timestamp")
+    return time.strftime("%Y%m%d", time.gmtime(ts)) if isinstance(ts, (int, float)) else None
 
 
 class YtDlpEngine:
@@ -105,6 +133,7 @@ class YtDlpEngine:
         return Probe(
             title=info.get("title") or "Untitled", uploader=info.get("uploader") or info.get("channel") or "",
             duration=dur, thumbnail=info.get("thumbnail"),
+            channel_url=info.get("channel_url") or info.get("uploader_url"),
             video_qualities=[f"{h}p" for h in offered], est_bytes=est,
         )
 
@@ -136,6 +165,43 @@ class YtDlpEngine:
 
         walk(info)
         return out
+
+    def list_channel(self, url: str, site: str, limit: int) -> dict:
+        """A channel, profile or playlist as an album: its name, picture and videos with thumbnail, length,
+        date and views where the platform gives them. Flat listing, so no per-video requests."""
+        u = urlsplit(url)
+        playlist = site == "youtube" and ("list=" in u.query or u.path.startswith("/playlist"))
+        if site == "youtube" and not playlist and re.fullmatch(r"/(@[^/]+|channel/[^/]+|c/[^/]+|user/[^/]+)", u.path):
+            url = url.rstrip("/") + "/videos"
+        o = {**self._opts(site), "noplaylist": False, "extract_flat": "in_playlist", "skip_download": True, "playlistend": limit}
+        o.pop("match_filter", None)
+        o.pop("max_filesize", None)
+        try:
+            with self.yt.YoutubeDL(o) as y:
+                info = y.extract_info(url, download=False)
+        except Exception as e:
+            raise classify(e)
+        items: list = []
+
+        def walk(e):
+            if not e or len(items) >= limit:
+                return
+            if e.get("entries") is not None:
+                for x in e["entries"]:
+                    walk(x)
+                return
+            link = e.get("webpage_url") or e.get("url")
+            if link and str(link).startswith("http"):
+                items.append({"url": link, "title": e.get("title") or "", "duration": int(e["duration"]) if e.get("duration") else None,
+                              "upload_date": _upload_date(e), "views": e.get("view_count"), "thumbnail": _pick_thumb(e),
+                              "uploader": e.get("uploader") or e.get("channel")})
+
+        walk(info)
+        info = info or {}
+        name = info.get("title") if playlist else (info.get("channel") or info.get("uploader"))
+        name = name or next((i["uploader"] for i in items if i.get("uploader")), None) or info.get("title") or ""
+        name = re.sub(r"\s+-\s+(Videos|Shorts|Live)$", "", name).strip()
+        return {"name": name, "avatar": _pick_avatar(info), "items": items}
 
     def download(self, url: str, site: str, req: Request, workdir: Path,
                  on_progress: ProgressCb, on_stage: StageCb, cancelled: CancelCb) -> Path:
@@ -170,7 +236,7 @@ class YtDlpEngine:
                 raise Cancelled()
             raise classify(e)
         if info is None:
-            raise AppError("too_long")  # rejected by match_filter
+            raise AppError("too_long")
         files = [p for p in workdir.iterdir() if p.is_file() and p.suffix not in (".part", ".ytdl", ".temp")]
         if not files:
             raise AppError("too_large")  # max_filesize skips silently
@@ -209,6 +275,18 @@ class DemoEngine:
         pat = {"youtube": "https://www.youtube.com/watch?v=demo{}", "tiktok": "https://www.tiktok.com/@maker/video/70000000{}",
                "instagram": "https://www.instagram.com/reel/demo{}/", "facebook": "https://www.facebook.com/reel/90000{}"}[site]
         return [{"url": pat.format(i), "title": f"Demo video {i}"} for i in range(1, min(limit, 6) + 1)]
+
+    def list_channel(self, url, site, limit) -> dict:
+        u = url.lower()
+        name = self._TITLES[site][1]
+        if any(k in u for k in ("/video/", "watch?v=", "/reel/", "/shorts/")) or not any(
+                k in u for k in ("channel", "playlist", "/@", "/user/", "/c/")):
+            return {"name": name, "avatar": None, "items": [{"url": url, "title": self._TITLES[site][0], "duration": self._TITLES[site][2]}]}
+        pat = {"youtube": "https://www.youtube.com/watch?v=demo{}", "tiktok": "https://www.tiktok.com/@maker/video/70000000{}",
+               "instagram": "https://www.instagram.com/reel/demo{}/", "facebook": "https://www.facebook.com/reel/90000{}"}[site]
+        items = [{"url": pat.format(i), "title": f"Demo video {i}", "duration": 30 + i * 47, "views": i * 1234,
+                  "upload_date": time.strftime("%Y%m%d", time.gmtime(time.time() - i * 86400 * 3))} for i in range(1, min(limit, 12) + 1)]
+        return {"name": name, "avatar": None, "items": items}
 
     def download(self, url, site, req, workdir, on_progress, on_stage, cancelled) -> Path:
         total = self._TITLES[site][3] * 1_000_000

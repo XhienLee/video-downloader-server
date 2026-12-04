@@ -13,7 +13,6 @@ from pathlib import Path
 from typing import Optional
 
 
-# ---------- storage ----------
 class LocalStorage:
     """put / path / delete / usage. An S3 version adds presign_get() and the API redirects to it."""
 
@@ -46,7 +45,6 @@ class LocalStorage:
         return used, shutil.disk_usage(self.root).total
 
 
-# ---------- events ----------
 class EventBus:
     """Fan-out of job events to SSE subscribers. publish() is safe to call from worker threads."""
 
@@ -79,8 +77,7 @@ class EventBus:
         self.subs.discard(q)
 
 
-# ---------- platform health + circuit breaker ----------
-PLATFORM_CODES = {"extractor_broken", "bot_check", "rate_limited"}  # failures that are the platform's fault
+PLATFORM_CODES = {"extractor_broken", "bot_check", "rate_limited"}
 COOLDOWN_S = 300
 
 
@@ -102,19 +99,39 @@ def cookie_days_left(path: Path) -> Optional[int]:
 
 
 class Health:
-    def __init__(self, window: int = 20):
+    """Recent results per platform plus the circuit breaker. With a repo the history is saved,
+    so a restart keeps the "X of last 20 succeeded" line and a platform that was paused stays paused."""
+
+    def __init__(self, window: int = 20, repo=None):
+        self.window, self.repo = window, repo
         self.win: dict[str, deque] = defaultdict(lambda: deque(maxlen=window))
         self.opened: dict[str, float] = {}
+        if repo:
+            for site, events in repo.health_load().items():
+                self.win[site].extend(events[-window:])
+                self._check(site)
+
+    def _check(self, site: str):
+        w = self.win[site]
+        bad = sum(1 for _, c in w if c in PLATFORM_CODES)
+        if len(w) >= 5 and bad / len(w) >= 0.7:
+            self.opened[site] = w[-1][0]
 
     def record(self, site: str, code: Optional[str] = None):
-        self.win[site].append((time.time(), code))
+        now = time.time()
+        self.win[site].append((now, code))
+        if self.repo:
+            try:
+                self.repo.health_add(site, now, code, self.window)
+            except Exception:  # statistics must never break a download
+                pass
         if code is None:
             self.opened.pop(site, None)
             return
         w = self.win[site]
         bad = sum(1 for _, c in w if c in PLATFORM_CODES)
         if len(w) >= 5 and bad / len(w) >= 0.7:
-            self.opened[site] = time.time()
+            self.opened[site] = now
 
     def is_open(self, site: str) -> bool:
         t = self.opened.get(site)
@@ -145,7 +162,6 @@ class Health:
         return {"status": "ok", "label": "Healthy", "detail": detail}
 
 
-# ---------- thumbnails ----------
 def image_mime(head: bytes) -> Optional[str]:
     """Only these formats are ever stored or served (no SVG, which can carry scripts)."""
     if head.startswith(b"\xff\xd8\xff"):

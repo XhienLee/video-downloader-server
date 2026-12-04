@@ -10,7 +10,7 @@ from collections import defaultdict
 from pathlib import Path
 
 from .config import Settings
-from .db import ACTIVE, Repo
+from .db import ACTIVE, ALL, Repo
 from .engine import Cancelled, Probe, Request
 from .errors import ERRORS, AppError, classify
 from .infra import EventBus, Health, LocalStorage, fetch_thumbnail
@@ -33,13 +33,18 @@ class JobService:
         self.cache: dict[str, tuple[float, Probe]] = {}
         self.tasks: list[asyncio.Task] = []
         self.bg: set[asyncio.Task] = set()
+        self._peak: dict[str, float] = {}
 
-    # ---------- lifecycle ----------
     async def start(self):
         self.bus.bind(asyncio.get_running_loop())
         shutil.rmtree(self.s.tmp_dir, ignore_errors=True)
         self.s.tmp_dir.mkdir(parents=True, exist_ok=True)
         self.s.thumbs_dir.mkdir(parents=True, exist_ok=True)
+        self._peak = {k: r["peak_bps"] or 0.0 for k, r in self.repo.stats_all().items()}
+        try:
+            await asyncio.to_thread(self.backfill_library)
+        except Exception:
+            log.exception("could not file existing downloads under their channels")
         for j in self.repo.by_states(ACTIVE):  # crash recovery: anything mid-flight starts over
             self.repo.update(j["id"], state="queued", stage="queued", percent=0)
             self.queue.put_nowait(j["id"])
@@ -51,7 +56,6 @@ class JobService:
             t.cancel()
         await asyncio.gather(*self.tasks, return_exceptions=True)
 
-    # ---------- public view ----------
     def public(self, j: dict) -> dict:
         err = None
         if j["error_code"]:
@@ -63,6 +67,7 @@ class JobService:
             "percent": j["percent"] or 0, "bytes": j["bytes_done"], "total": j["bytes_total"],
             "speed_bps": j["speed_bps"], "eta_s": j["eta_s"], "size_bytes": j["size_bytes"],
             "filename": j["filename"], "thumb": bool(j["has_thumb"]), "attempt": j["attempt"], "error": err,
+            "url": j["canonical_url"], "kept": bool(j.get("keep")),
             "created_at": j["created_at"], "expires_at": j["expires_at"],
         }
 
@@ -71,7 +76,6 @@ class JobService:
         if j:
             self.bus.publish("job", self.public(j))
 
-    # ---------- API operations ----------
     async def _probe(self, url: str, site: str) -> Probe:
         hit = self.cache.get(url)
         if hit and time.monotonic() - hit[0] < self.s.probe_ttl_s:
@@ -138,7 +142,7 @@ class JobService:
         if quality not in (VIDEO_Q if kind == "video" else AUDIO_Q):
             raise AppError("invalid_url", message="Choose a valid quality for this type.")
         h = hashlib.sha256(f"{canon}|{kind}|{quality}".encode()).hexdigest()
-        existing = self.repo.find_reusable(h)  # idempotent: same link + options returns the existing job
+        existing = self.repo.find_reusable(h)
         if existing:
             return existing, False
         if len(self.repo.by_states(ACTIVE)) >= self.s.max_active_jobs:
@@ -174,7 +178,7 @@ class JobService:
         if self.repo.transition(jid, ("queued",), "cancelled", finished_at=time.time()):
             self.emit(jid)
         else:
-            self.cancel.add(jid)  # running: the worker notices and stops
+            self.cancel.add(jid)
         return True
 
     def remove(self, jid: str) -> bool:
@@ -190,7 +194,6 @@ class JobService:
         self.bus.publish("removed", {"id": jid})
         return True
 
-    # ---------- workers ----------
     async def _worker(self, n: int):
         while True:
             jid = await self.queue.get()
@@ -239,8 +242,9 @@ class JobService:
             self.repo.transition(jid, ("extracting",), "downloading", title=pr.title, uploader=pr.uploader, duration=pr.duration)
             self.emit(jid)
             workdir.mkdir(parents=True, exist_ok=True)
+            self._attach(site, job["canonical_url"], pr)
             if pr.thumbnail:
-                t = asyncio.create_task(self._thumb(jid, pr.thumbnail))  # never delays or fails the download
+                t = asyncio.create_task(self._thumb(jid, pr.thumbnail, job["canonical_url"]))  # never delays or fails the download
                 self.bg.add(t)
                 t.add_done_callback(self.bg.discard)
 
@@ -251,6 +255,7 @@ class JobService:
                 if now - last[0] < 0.5:
                     return
                 last[0] = now
+                self._note_speed(site, p.speed)
                 pct = min(100.0, p.done * 100 / p.total) if p.total else 0.0
                 self.repo.update(jid, percent=pct, bytes_done=p.done, bytes_total=p.total, speed_bps=p.speed, eta_s=p.eta)
                 self.emit(jid)
@@ -270,12 +275,15 @@ class JobService:
                 size = await asyncio.to_thread(self.storage.put, key, path)
             except OSError as e:
                 raise AppError("storage_error", str(e))
-            if self.s.export_dir:
-                await asyncio.to_thread(self._export, site, pr.uploader, filename, key, jid)
+            keep = bool((self.repo.get(jid) or {}).get("keep"))  # read again: "save" may have been chosen while it ran
+            base = self.s.export_dir or (str(self.s.saved_dir) if keep else "")
+            if base:
+                await asyncio.to_thread(self._export, base, site, pr.uploader, filename, key, jid)
             now = time.time()
-            self.repo.transition(jid, ("downloading", "processing"), "done", percent=100, filename=filename, file_key=key,
-                                 size_bytes=size, finished_at=now, expires_at=now + self.s.retention_days * 86400,
-                                 speed_bps=None, eta_s=None)
+            if self.repo.transition(jid, ("downloading", "processing"), "done", percent=100, filename=filename, file_key=key,
+                                    size_bytes=size, finished_at=now, expires_at=now + self.s.retention_days * 86400,
+                                    speed_bps=None, eta_s=None):
+                self.repo.stat_done(site, size)
             self.health.record(site)
             self.emit(jid)
         except Cancelled:
@@ -287,21 +295,87 @@ class JobService:
             self.cancel.discard(jid)
             shutil.rmtree(workdir, ignore_errors=True)
 
-    async def _thumb(self, jid: str, url: str):
+    async def _thumb(self, jid: str, url: str, canon: str = ""):
         dest = self.s.thumbs_dir / f"{jid}.img"
         if dest.is_file() or await asyncio.to_thread(fetch_thumbnail, url, dest):
             self.repo.update(jid, has_thumb=1)
+            if canon:
+                self._share_thumb(canon, dest)
             self.emit(jid)
 
-    def _export(self, site: str, uploader: str, filename: str, key: str, jid: str):
-        """Copy the finished file into the export folder. A failure here never fails the job."""
+    def _share_thumb(self, canon: str, src: Path):
+        """Give the channel page the same picture the queue already has (no second download)."""
+        for v in self.repo.videos_by_url(canon):
+            if not v["has_thumb"]:
+                try:
+                    shutil.copy2(src, self.s.thumbs_dir / f"cv_{v['id']}.img")
+                    self.repo.video_update(v["id"], has_thumb=1)
+                except OSError:
+                    log.exception("could not copy thumbnail for video %s", v["id"])
+
+    def _attach(self, site: str, canon: str, pr: Probe):
+        """File a video under its uploader's channel (created on first sight), so every download shows up in Channels."""
+        name = (pr.uploader or "").strip()
+        if not name:
+            return
+        curl = None
+        if pr.channel_url:
+            try:
+                c, s2 = validate_url(pr.channel_url)
+                curl = c if s2 == site else None
+            except AppError:
+                pass
         try:
-            folder = Path(self.s.export_dir) / SITES[site][0] / safe_filename(uploader or "unknown", 60)
+            ch = self.repo.upsert_channel(site, name, curl)
+            if self.repo.upsert_videos(ch["id"], [{"url": canon, "title": pr.title, "duration": pr.duration or None, "thumb_url": pr.thumbnail}]):
+                self.bus.publish("channel", {"id": ch["id"]})
+        except Exception:
+            log.exception("could not file %s under a channel", canon)
+
+    def backfill_library(self):
+        """Runs on start: downloads made before channels existed get their album too. Safe to run again."""
+        for j in self.repo.jobs_with_uploader():
+            if j["site"] not in SITES:
+                continue
+            ch = self.repo.upsert_channel(j["site"], j["uploader"])
+            self.repo.upsert_videos(ch["id"], [{"url": j["canonical_url"], "title": j["title"], "duration": j["duration"] or None}])
+            src = self.s.thumbs_dir / f"{j['id']}.img"
+            if j["has_thumb"] and src.is_file():
+                self._share_thumb(j["canonical_url"], src)
+
+    def _note_speed(self, site: str, bps):
+        """Called from the download thread. Writes only when a new record is set, so it is cheap."""
+        if not bps:
+            return
+        for scope in (site, ALL):
+            if bps > self._peak.get(scope, 0.0):
+                self._peak[scope] = bps
+                self.repo.stat_peak(scope, bps)
+
+    def keep_job(self, jid: str) -> bool:
+        """"Download and save": keep a permanent copy of this job's file outside the 7-day storage."""
+        j = self.repo.get(jid)
+        if not j:
+            return False
+        if j["keep"]:
+            return True  # saved already: never copy twice
+        self.repo.update(jid, keep=1)
+        # with an export folder set, the finished file was copied when it completed
+        if j["state"] == "done" and not self.s.export_dir and j["file_key"] and self.storage.path(j["file_key"]).is_file():
+            self._export(str(self.s.saved_dir), j["site"], j["uploader"], j["filename"], j["file_key"], jid)
+        self.emit(jid)
+        return True
+
+    def _export(self, base: str, site: str, uploader: str, filename: str, key: str, jid: str):
+        """Copy the finished file into <base>/<Site>/<uploader>/. A failure here never fails the job."""
+        try:
+            folder = Path(base) / SITES[site][0] / safe_filename(uploader or "unknown", 60)
             folder.mkdir(parents=True, exist_ok=True)
+            src = self.storage.path(key)
             dest = folder / filename
             if dest.exists():
                 dest = folder / f"{dest.stem} [{jid[:6]}]{dest.suffix}"
-            shutil.copy2(self.storage.path(key), dest)
+            shutil.copy2(src, dest)
         except Exception:
             log.exception("export of job %s failed", jid)
 
@@ -316,10 +390,10 @@ class JobService:
             if self.repo.transition(jid, ACTIVE, "queued", error_code=err.code, error_detail=err.detail, percent=0):
                 asyncio.get_running_loop().call_later(delay, self.queue.put_nowait, jid)
         else:
-            self.repo.transition(jid, ACTIVE, "failed", error_code=err.code, error_detail=err.detail, finished_at=time.time())
+            if self.repo.transition(jid, ACTIVE, "failed", error_code=err.code, error_detail=err.detail, finished_at=time.time()) and site:
+                self.repo.stat_failed(site, err.code)
         self.emit(jid)
 
-    # ---------- retention ----------
     async def _janitor(self):
         while True:
             try:

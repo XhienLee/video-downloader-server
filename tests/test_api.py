@@ -62,7 +62,6 @@ def test_job_lifecycle_download_range_expire_retry(c):
     r = c.post(f"{A}/jobs", json={"url": "https://youtu.be/abc123", "kind": "audio", "quality": "mp3"}, headers=H)
     assert r.status_code == 201
     jid = r.json()["id"]
-    # equivalent URL -> same job, 200 not 201
     r2 = c.post(f"{A}/jobs", json={"url": "https://www.youtube.com/watch?v=abc123&si=zz", "kind": "audio", "quality": "mp3"}, headers=H)
     assert r2.status_code == 200 and r2.json()["id"] == jid
 
@@ -73,9 +72,9 @@ def test_job_lifecycle_download_range_expire_retry(c):
     part = c.get(f"{A}/jobs/{jid}/file", headers={**H, "Range": "bytes=0-9"})
     assert part.status_code == 206 and len(part.content) == 10
 
-    assert c.post(f"{A}/jobs/{jid}/retry", headers=H).status_code == 409  # only failed/cancelled/expired
+    assert c.post(f"{A}/jobs/{jid}/retry", headers=H).status_code == 409
 
-    (S.files_dir / repo.get(jid)["file_key"]).unlink()  # file vanished from disk
+    (S.files_dir / repo.get(jid)["file_key"]).unlink()
     assert c.get(f"{A}/jobs/{jid}/file", headers=H).status_code == 410
     assert repo.get(jid)["state"] == "expired"
     assert c.post(f"{A}/jobs/{jid}/retry", headers=H).json()["state"] == "queued"
@@ -145,7 +144,7 @@ def test_thumbnail_endpoint(c):
     repo.update(jid, has_thumb=1)
     r = c.get(f"{A}/jobs/{jid}/thumb", headers=H)
     assert r.status_code == 200 and r.headers["content-type"] == "image/png"
-    (S.thumbs_dir / f"{jid}.img").write_bytes(b"<svg onload=alert(1)>")  # not an allowed image type
+    (S.thumbs_dir / f"{jid}.img").write_bytes(b"<svg onload=alert(1)>")
     assert c.get(f"{A}/jobs/{jid}/thumb", headers=H).status_code == 404
     assert c.get(f"{A}/jobs/../../etc/passwd/thumb", headers=H).status_code == 404
     (S.thumbs_dir / f"{jid}.img").write_bytes(PNG)
@@ -185,3 +184,53 @@ def test_old_database_is_migrated(tmp_path):
     c0.commit(); c0.close()
     r = Repo(old)
     assert r.get("a")["has_thumb"] == 0
+
+
+def test_channels_api(c):
+    assert c.post(f"{A}/channels", json={"url": "https://evil.test/@x"}, headers=H).status_code == 400
+    r = c.post(f"{A}/channels", json={"url": "https://www.tiktok.com/@maker"}, headers=H)
+    assert r.status_code == 200
+    ch = r.json()
+    assert ch["site"] == "tiktok" and len(ch["videos"]) >= 12 and ch["videos"][0]["state"] == "new"  # >=: earlier tests may have filed a TikTok download under @maker
+    cid, vids = ch["id"], ch["videos"]
+    assert any(x["id"] == cid for x in c.get(f"{A}/channels", headers=H).json())
+    assert c.get(f"{A}/channels/{cid}", headers=H).json()["name"] == ch["name"]
+    assert c.get(f"{A}/channels/nope", headers=H).status_code == 404
+
+    pick = [v["id"] for v in vids[:2]]
+    d = c.post(f"{A}/channels/{cid}/download", json={"video_ids": pick, "kind": "audio", "quality": "mp3", "save": True}, headers=H).json()
+    assert d["queued"] == 2 and d["failed"] == 0 and d["saved"] is True
+    assert c.post(f"{A}/channels/{cid}/download", json={"video_ids": [], "kind": "audio", "quality": "mp3"}, headers=H).status_code == 400
+    assert c.post(f"{A}/channels/{cid}/download", json={"video_ids": pick, "kind": "video", "quality": "mp3"}, headers=H).json()["failed"] == 2
+    for v in c.get(f"{A}/channels/{cid}", headers=H).json()["videos"][:2]:
+        wait_state(c, v["job_id"], {"done"})
+    det = c.get(f"{A}/channels/{cid}", headers=H).json()
+    assert [v["state"] for v in det["videos"][:3]] == ["done", "done", "new"] and det["videos"][0]["kept"]
+    assert list((S.saved_dir if not S.export_dir else Path(S.export_dir)).rglob("*.mp3"))
+
+    assert c.post(f"{A}/channels/{cid}/remove", json={"video_ids": pick}, headers=H).json() == {"removed": 2}
+    assert [v["state"] for v in c.get(f"{A}/channels/{cid}", headers=H).json()["videos"][:2]] == ["new", "new"]
+
+    vid = vids[0]["id"]
+    assert c.get(f"{A}/channel-videos/{vid}/thumb", headers=H).status_code == 404
+    (S.thumbs_dir / f"cv_{vid}.img").write_bytes(PNG)
+    assert c.get(f"{A}/channel-videos/{vid}/thumb", headers=H).headers["content-type"] == "image/png"
+    (S.thumbs_dir / f"cv_{vid}.img").write_bytes(b"<svg onload=alert(1)>")
+    assert c.get(f"{A}/channel-videos/{vid}/thumb", headers=H).status_code == 404
+    assert c.get(f"{A}/channels/..%2F..%2Fx/avatar", headers=H).status_code == 404
+
+    assert c.post(f"{A}/channels/{cid}/refresh", headers=H).status_code == 200
+    assert c.delete(f"{A}/channels/{cid}", headers=H).status_code == 204
+    assert c.get(f"{A}/channels/{cid}", headers=H).status_code == 404
+    assert c.delete(f"{A}/channels/{cid}", headers=H).status_code == 404
+
+
+def test_stats_api(c):
+    s = c.get(f"{A}/system", headers=H).json()["totals"]
+    assert s["done"] >= 1 and s["bytes"] > 0 and s["peak_bps"] > 0 and s["peak_at"]
+    p = {x["site"]: x for x in c.get(f"{A}/platforms/health", headers=H).json()}
+    assert p["youtube"]["stats"]["done"] >= 1 and p["tiktok"]["stats"]["peak_bps"] > 0
+    assert c.post(f"{A}/stats/reset", headers=H).json() == {"ok": True}
+    z = c.get(f"{A}/system", headers=H).json()["totals"]
+    assert z["done"] == 0 and z["bytes"] == 0 and z["peak_bps"] == 0
+    assert c.get(f"{A}/platforms/health", headers=H).json()[0]["detail"]

@@ -57,7 +57,7 @@ class AppError(Exception):
         return ERRORS[self.code][2]
 
 
-EngineError = AppError  # alias: engine layer raises the same type
+EngineError = AppError
 
 
 def classify(exc: BaseException) -> AppError:

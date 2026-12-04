@@ -100,6 +100,73 @@ dt{color:var(--ink2)}dd{margin:0;text-align:right}
 .pth{width:128px;aspect-ratio:16/9;object-fit:cover;border-radius:8px;background:var(--track);flex:none}
 .jl{display:flex;gap:.85rem;min-width:0;align-items:flex-start}
 .jth{width:96px;aspect-ratio:16/9;object-fit:cover;border-radius:8px;background:var(--track);flex:none}
+.tsw{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.tsw button{border:0;background:transparent;padding:.4rem .55rem;cursor:pointer;display:grid;place-items:center;color:var(--ink2);transition:background .15s,color .15s}
+.tsw button+button{border-left:1px solid var(--line)}
+.tsw button:hover{color:var(--ink)}
+.tsw button[aria-pressed="true"]{background:var(--accent-soft);color:var(--accent)}
+.tsw svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.tabs{display:flex;gap:.25rem;border-bottom:1px solid var(--line);margin-bottom:1.5rem}
+.tab{border:0;background:transparent;padding:.65rem 1rem;cursor:pointer;font-weight:600;color:var(--ink2);border-bottom:2px solid transparent;margin-bottom:-1px}
+.tab:hover{color:var(--ink)}
+.tab[aria-selected="true"]{color:var(--ink);border-bottom-color:var(--accent)}
+.tn:not(:empty){margin-left:.45rem;font-size:.75rem;font-weight:600;padding:.05rem .45rem;border-radius:99px;background:var(--accent-soft);color:var(--accent)}
+.field input{flex:1 1 16rem;min-width:0;padding:.75rem .9rem;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+.field input::placeholder{color:var(--ink2)}
+.btn.danger{color:var(--bad);border-color:color-mix(in srgb,var(--bad) 45%,var(--line))}
+.btn.danger:hover{border-color:var(--bad)}
+.cgrid{display:grid;gap:1rem;grid-template-columns:repeat(auto-fill,minmax(9.5rem,1fr))}
+.cgrid .empty{grid-column:1/-1}
+.cc{display:flex;flex-direction:column;gap:.55rem;text-align:left;padding:.7rem;border:1px solid var(--line);border-radius:12px;background:var(--surface);cursor:pointer;transition:border-color .15s}
+.cc:hover{border-color:var(--accent)}
+.cav{--h:200;position:relative;display:grid;place-items:center;aspect-ratio:1;width:100%;border-radius:10px;overflow:hidden;background:hsl(var(--h) 38% 34%);color:#fff;font-weight:700;font-size:2.4rem}
+.cav img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.cav.big{width:72px;font-size:1.8rem;border-radius:50%;flex:none}
+.cn{font-weight:600;line-height:1.25;overflow-wrap:anywhere}
+.cm{color:var(--ink2);font-size:.8rem}
+.ch-top{margin-bottom:1rem}
+.ch-head{display:flex;gap:1rem;align-items:center;flex-wrap:wrap;margin-bottom:1.25rem}
+.ch-info{flex:1 1 12rem;min-width:0}
+.ch-info h2{margin:0;font-size:1.3rem;overflow-wrap:anywhere}
+.ch-head .acts{flex-wrap:wrap}
+.tools{display:flex;gap:.5rem;align-items:center;flex-wrap:wrap;margin-bottom:1rem}
+.tools input,.tools select{padding:.45rem .7rem;border:1px solid var(--line);border-radius:8px;background:var(--surface)}
+.tools input{flex:1 1 12rem;min-width:0}
+.tools .meta{margin:0 0 0 auto}
+.vgrid{display:grid;gap:1.25rem 1rem;grid-template-columns:repeat(auto-fill,minmax(12.5rem,1fr));margin-bottom:2rem}
+.vgrid .empty{grid-column:1/-1}
+.vc{display:flex;flex-direction:column;gap:.5rem;cursor:pointer;border-radius:10px;padding:.4rem;margin:-.4rem;border:2px solid transparent}
+.vc.sel{border-color:var(--accent);background:var(--accent-soft)}
+.vt{position:relative;display:block;aspect-ratio:16/9;border-radius:8px;overflow:hidden;background:var(--track)}
+.vt img{width:100%;height:100%;object-fit:cover;display:block}
+.vck{position:absolute;top:.45rem;left:.45rem;width:1.15rem;height:1.15rem;accent-color:var(--accent);margin:0;cursor:pointer}
+.vd{position:absolute;right:.4rem;bottom:.4rem;background:rgba(0,0,0,.75);color:#fff;font-size:.72rem;padding:.05rem .35rem;border-radius:4px}
+.vbar{position:absolute;left:0;right:0;bottom:0;height:4px;background:rgba(0,0,0,.3)}
+.vbar b{display:block;height:100%;width:0;background:var(--accent);transition:width .35s}
+.vb{display:flex;flex-direction:column;gap:.2rem;min-width:0}
+.vtt{font-weight:600;font-size:.92rem;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.vm{color:var(--ink2);font-size:.8rem}
+.vtag{align-self:flex-start;font-size:.75rem;font-weight:600;padding:.1rem .5rem;border-radius:99px;background:var(--track);color:var(--ink2)}
+.vtag.act{background:color-mix(in srgb,var(--accent) 18%,transparent);color:var(--accent)}
+.vtag.ok{background:color-mix(in srgb,var(--ok) 16%,transparent);color:var(--ok)}
+.vtag.bad{background:color-mix(in srgb,var(--bad) 16%,transparent);color:var(--bad)}
+.abar{position:sticky;bottom:.75rem;display:flex;gap:.75rem 1.25rem;align-items:flex-end;flex-wrap:wrap;padding:.8rem 1rem;box-shadow:0 8px 30px rgba(0,0,0,.18);z-index:5}
+.ab-l{flex:1 1 7rem;font-size:.92rem}
+.ab-opts{display:flex;gap:1rem;flex-wrap:wrap}
+.ab-btns{display:flex;gap:.5rem;flex-wrap:wrap}
+.okmsg{margin:.75rem 0;padding:.7rem .9rem;border-radius:8px;background:var(--accent-soft);font-size:.92rem}
+#chmsg .err{margin:.75rem 0}
+.linkbtn{border:0;background:none;padding:0;color:var(--ink2);text-decoration:underline;cursor:pointer;font-size:.8rem}
+.linkbtn:hover{color:var(--ink)}
+.abar{padding:.65rem .85rem;gap:.55rem 1rem;align-items:center}
+.abar .btn{padding:.5rem .8rem;font-size:.88rem}
+.abar .seg button{padding:.35rem .65rem;font-size:.88rem}
+.ab-opts{gap:.5rem 1rem}
+.ab-opts>div{display:flex;align-items:center;gap:.4rem}
+.ab-opts .lbl{margin:0}
+.ab-btns{flex:1 1 100%}
+@media (max-width:600px){.ab-opts .lbl{display:none}.ab-l{flex:1 1 100%}.ab-btns .btn{flex:1 1 40%;padding:.45rem .5rem;font-size:.82rem}}
+@media (max-width:480px){.ab-btns .btn{flex:1 1 45%}.ch-head .acts{width:100%}.tools .meta{margin-left:0;width:100%}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 @media (max-width:480px){.row1{flex-direction:column}.names{font-size:.68rem}.pth{width:96px}.jth{width:72px}}
 </style>
@@ -108,18 +175,28 @@ dt{color:var(--ink2)}dd{margin:0;text-align:right}
 <div class="wrap">
   <header>
     <h1>Stashd</h1>
-    <div class="hd-r"><p>Private downloader running on <span id="host"></span></p><button class="btn sm" id="theme" type="button"></button></div>
+    <div class="hd-r"><p>Private downloader running on <span id="host"></span></p><div class="tsw" id="theme" role="group" aria-label="Colour theme">
+      <button type="button" data-theme-set="light" aria-pressed="false" title="Light" aria-label="Light theme"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg></button>
+      <button type="button" data-theme-set="system" aria-pressed="true" title="System (follows your device)" aria-label="System theme"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg></button>
+      <button type="button" data-theme-set="dark" aria-pressed="false" title="Dark" aria-label="Dark theme"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg></button>
+    </div></div>
   </header>
 
   <div class="grid">
     <main>
+      <nav class="tabs" role="tablist" aria-label="Sections">
+        <button class="tab" role="tab" id="tab-queue" data-tab="queue" aria-selected="true" aria-controls="pane-queue">Queue<span class="tn" id="n-queue"></span></button>
+        <button class="tab" role="tab" id="tab-channels" data-tab="channels" aria-selected="false" aria-controls="pane-channels">Channels<span class="tn" id="n-ch"></span></button>
+      </nav>
+
+      <div id="pane-queue" role="tabpanel" aria-labelledby="tab-queue">
       <section class="panel compose" aria-labelledby="add">
         <h2 id="add">Add a video</h2>
         <div class="field">
           <textarea id="url" rows="1" autocomplete="off" spellcheck="false" aria-label="Video links" placeholder="Paste a link, or several links (one per line) from YouTube, TikTok, Instagram or Facebook"></textarea>
           <button class="btn" id="check">Check link</button>
         </div>
-        <p><button class="btn sm" id="expand" title="Paste a channel, profile or playlist link, then press this to list its videos">List a channel or playlist</button></p>
+        <p class="hint"><button class="btn sm" id="expand" title="Paste a channel, profile or playlist link, then press this to open it as a channel">Add channel</button> Opens the channel page, where you pick which videos to download.</p>
         <div id="err" role="alert"></div>
         <div id="preview" hidden></div>
       </section>
@@ -128,6 +205,61 @@ dt{color:var(--ink2)}dd{margin:0;text-align:right}
         <div class="q-head"><h2 id="qh">Queue</h2><span id="count" aria-live="polite"></span></div>
         <ul class="q" id="queue"></ul>
       </section>
+      </div>
+
+      <div id="pane-channels" role="tabpanel" aria-labelledby="tab-channels" hidden>
+        <div id="ch-list">
+          <section class="panel compose" aria-labelledby="addch">
+            <h2 id="addch">Add a channel</h2>
+            <div class="field">
+              <input id="churl" type="url" autocomplete="off" spellcheck="false" aria-label="Channel, profile or playlist link" placeholder="Paste a channel, profile or playlist link">
+              <button class="btn primary" id="chadd">Add channel</button>
+            </div>
+            <p class="hint">It lists the videos with thumbnails. Nothing is downloaded until you pick videos.</p>
+            <div id="cherr" role="alert"></div>
+          </section>
+          <section aria-labelledby="chh">
+            <div class="q-head"><h2 id="chh">Your channels</h2><span id="chcount" aria-live="polite"></span></div>
+            <div class="cgrid" id="cgrid"></div>
+          </section>
+        </div>
+
+        <div id="ch-view" hidden>
+          <div class="ch-top"><button class="btn sm" id="chback" type="button">&larr; All channels</button></div>
+          <div class="ch-head">
+            <div id="chavw"></div>
+            <div class="ch-info"><h2 id="chname"></h2><p class="meta" id="chmeta"></p></div>
+            <div class="acts">
+              <button class="btn sm" id="chrefresh" type="button" title="Check the channel for new videos">Refresh</button>
+              <button class="btn sm" id="chmore" type="button" hidden title="List older videos">Load more</button>
+              <button class="btn sm danger" id="chdel" type="button" title="Removes the channel from your library. Downloaded files are kept.">Remove channel</button>
+            </div>
+          </div>
+          <div class="tools">
+            <input id="vq" type="search" autocomplete="off" aria-label="Search titles" placeholder="Search titles">
+            <select id="vsort" aria-label="Sort videos">
+              <option value="new">Newest first</option><option value="old">Oldest first</option>
+              <option value="long">Longest</option><option value="short">Shortest</option>
+              <option value="views">Most viewed</option><option value="todo">Not downloaded first</option>
+            </select>
+            <button class="btn sm" id="vall" type="button">Select all</button>
+            <button class="btn sm" id="vnone" type="button">Select none</button>
+            <p class="meta" id="vcount"></p>
+          </div>
+          <div id="chmsg" role="status"></div>
+          <div class="vgrid" id="vgrid"></div>
+          <div class="abar panel" id="abar">
+            <div class="ab-l"><strong id="asel">None selected</strong></div>
+            <div class="ab-opts" id="abopts"></div>
+            <div class="ab-btns">
+              <button class="btn primary" id="bt-dl" type="button">Download selected</button>
+              <button class="btn" id="bt-all" type="button" title="Add every video in this channel to the queue">Download all</button>
+              <button class="btn" id="bt-save" type="button" title="Download the selected videos and keep a permanent copy in the saved folder">Download and save</button>
+              <button class="btn danger" id="bt-rm" type="button" title="Delete the downloaded files of the selected videos">Remove selected</button>
+            </div>
+          </div>
+        </div>
+      </div>
     </main>
 
     <aside>
@@ -138,6 +270,7 @@ dt{color:var(--ink2)}dd{margin:0;text-align:right}
       <section aria-labelledby="sh">
         <h2 id="sh">This server</h2>
         <dl id="sys"><dt>Download workers</dt><dd>…</dd></dl>
+        <p class="foot"><button class="linkbtn" id="resetstats" type="button">Reset statistics</button></p>
       </section>
       <p class="foot">Only download content you own or have permission to save.</p>
     </aside>
@@ -146,7 +279,6 @@ dt{color:var(--ink2)}dd{margin:0;text-align:right}
 
 <script>
 const API="/api/v1";
-const DEFAULT_HINT="Public videos from YouTube, TikTok, Instagram and Facebook. Files are deleted automatically.";
 const STAGES=["Queued","Extracting","Downloading","Processing","Done"];
 const STAGE_IDX={queued:0,extracting:1,downloading:2,processing:3,done:4};
 const ACTIVE=["queued","extracting","downloading","processing"];
@@ -155,13 +287,19 @@ let mode="video",qual="1080p",cur=null,bulk=null,jobs=new Map();
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const q_label=q=>/^\d/.test(q)?q:q.toUpperCase();
-const dur=s=>Math.floor(s/60)+":"+String(Math.floor(s%60)).padStart(2,"0");
+const dur=s=>{s=Math.floor(s);const h=Math.floor(s/3600),m=Math.floor(s%3600/60),r=String(s%60).padStart(2,"0");return h?h+":"+String(m).padStart(2,"0")+":"+r:m+":"+r};
+const size=b=>b?mb(b):"0 MB";
+const spd=b=>b?(b/1e6).toFixed(1)+" MB/s":"–";
+const nf=new Intl.NumberFormat(undefined,{notation:"compact",maximumFractionDigits:1});
+const fdate=d=>d&&/^\d{8}$/.test(d)?new Date(+d.slice(0,4),+d.slice(4,6)-1,+d.slice(6,8)).toLocaleDateString(undefined,{day:"numeric",month:"short",year:"numeric"}):"";
+const pdate=t=>t?new Date(t*1000).toLocaleDateString(undefined,{day:"numeric",month:"short"}):"";
+const hue=n=>{let h=0;for(const c of String(n))h=(h*31+c.charCodeAt(0))%360;return h};
+const deb=(f,ms)=>{let t;return()=>{clearTimeout(t);t=setTimeout(f,ms)}};
 const mb=b=>b==null?"?":b>=1e9?(b/1e9).toFixed(1)+" GB":Math.max(1,Math.round(b/1e6))+" MB";
 const days=t=>Math.max(0,Math.ceil((t*1000-Date.now())/864e5));
 const urlsIn=t=>[...new Set((t.match(/https?:\/\/[^\s"'<>]+/g)||[]).map(u=>u.replace(/[),.;]+$/,"")))];
 function siteOf(u){try{const h=new URL(u).hostname;for(const[p,n]of SITE_BY)if(p.split("|").some(d=>h===d||h.endsWith("."+d)))return n}catch{}return "Other"}
 function grow(){const t=$("#url");t.style.height="auto";t.style.height=Math.min(t.scrollHeight,160)+"px"}
-function setHint(t){$("#hint").textContent=t||DEFAULT_HINT}
 
 async function api(path,opt={}){
   let r;
@@ -172,12 +310,12 @@ async function api(path,opt={}){
   if(!r.ok)throw body?.error||{title:"Request failed",message:typeof body?.detail==="string"?body.detail:"HTTP "+r.status};
   return body;
 }
-function showErr(e){$("#err").innerHTML=e?`<p class="err"><strong>${esc(e.title)}.</strong> ${esc(e.message)}</p>`:""}
-function busy(b,on,txt){b.disabled=on;if(txt!=null)b.dataset.t=b.dataset.t||b.textContent,b.textContent=on?txt:b.dataset.t}
+function showErr(e,sel="#err"){$(sel).innerHTML=e?`<p class="err"><strong>${esc(e.title)}.</strong> ${esc(e.message)}</p>`:""}
+function busy(b,on,txt){b.disabled=on;b.dataset.t=b.dataset.t||b.textContent;b.textContent=on&&txt!=null?txt:b.dataset.t}
 
 async function check(){
   const text=$("#url").value.trim();if(!text)return;
-  const urls=urlsIn(text);showErr(null);setHint();
+  const urls=urlsIn(text);showErr(null);
   if(urls.length>1){bulk=urls;cur=null;mode="video";qual="720p";renderBulk();return}
   bulk=null;
   const b=$("#check");busy(b,true,"Checking…");
@@ -188,7 +326,7 @@ async function check(){
 }
 function seg(label,id,items,sel,attr){
   return `<div><span class="lbl" id="${id}">${label}</span><div class="seg" role="group" aria-labelledby="${id}">
-    ${items.map(o=>`<button data-${attr}="${o}" aria-pressed="${o===sel}">${attr==="mode"?o[0].toUpperCase()+o.slice(1):q_label(o)}</button>`).join("")}</div></div>`}
+    ${items.map(o=>`<button data-${attr}="${o}" aria-pressed="${o===sel}">${/mode$/.test(attr)?o[0].toUpperCase()+o.slice(1):q_label(o)}</button>`).join("")}</div></div>`}
 function renderPreview(){
   const pv=$("#preview");pv.hidden=false;pv.className="preview";
   const opts=mode==="video"?cur.video_qualities:cur.audio_qualities;
@@ -227,23 +365,19 @@ async function addAll(){
     $("#err").innerHTML=`<p class="err"><strong>${bad.length} of ${r.results.length} skipped.</strong> ${esc(bad.slice(0,3).map(x=>x.error.title+" ("+x.url.slice(0,40)+")").join("; "))}${bad.length>3?"…":""}. They are left in the box.</p>`;
   }catch(e){showErr(e);b.disabled=false}
 }
-async function expand(){
-  const urls=urlsIn($("#url").value);
-  if(urls.length!==1){showErr({title:"One link needed",message:"Paste a single channel, profile or playlist link first."});return}
-  const b=$("#expand");busy(b,true,"Listing…");showErr(null);
-  try{
-    const r=await api("/expand",{method:"POST",body:JSON.stringify({url:urls[0]})});
-    if(!r.count){showErr({title:"Nothing found",message:"No videos were listed. Some profiles need a cookie file."});return}
-    $("#url").value=r.items.map(x=>x.url).join("\n");grow();
-    await check();
-    setHint(`Found ${r.count} video${r.count>1?"s":""}${r.capped?" (the limit was reached, so there may be more)":""}. Remove any lines you don't want, then add them.`);
-  }catch(e){showErr(e)}finally{busy(b,false)}
+async function addChannel(url,btn,errSel){
+  if(!url){showErr({title:"One link needed",message:"Paste a single channel, profile or playlist link first."},errSel);return}
+  busy(btn,true,"Adding…");showErr(null,errSel);
+  try{const d=await api("/channels",{method:"POST",body:JSON.stringify({url})});
+    $("#churl").value="";chans=null;location.hash="#channel/"+d.id}
+  catch(e){showErr(e,errSel)}finally{busy(btn,false)}
 }
 
 function render(){
   const list=[...jobs.values()].sort((a,b)=>b.created_at-a.created_at);
   const act=list.filter(j=>ACTIVE.includes(j.state)).length;
   $("#count").textContent=list.length?`${act} active, ${list.length} total`:"";
+  $("#n-queue").textContent=act?String(act):"";
   $("#queue").innerHTML=list.length?list.map(jobHtml).join("")
     :`<li class="empty"><strong>Nothing in the queue.</strong></li>`;
 }
@@ -256,7 +390,7 @@ function jobHtml(j){
     return `<i class="${d?"done":""}${isCur?" cur":""}"><b${w}></b></i>`}).join("");
   const names=STAGES.map((s,i)=>`<span class="${i===st?"on":""}">${s}</span>`).join("");
   let stat;
-  if(j.state==="done")stat=`<span>Saved · ${mb(j.size_bytes)}</span><span>Deleted in ${days(j.expires_at)} days</span>`;
+  if(j.state==="done")stat=`<span>Saved · ${mb(j.size_bytes)}${j.kept?" · copy kept":""}</span><span>Deleted in ${days(j.expires_at)} days</span>`;
   else if(j.state==="expired")stat=`<span>File deleted</span>`;
   else if(failed)stat=`<span>Stopped while ${(j.stage||"working").replace("queued","waiting")}</span>`;
   else if(j.state==="cancelled")stat=`<span>Cancelled</span>`;
@@ -273,32 +407,210 @@ function jobHtml(j){
     <div class="stat">${stat}</div>${e?`<div class="fail"><strong>${esc(e.title)}.</strong> ${esc(e.message)}</div>`:""}</li>`;
 }
 
+let tab="queue",chId=null,chData=null,chans=null,sel=new Set(),chMode="video",chQual="720p",chSig="",chBusy=false,raf=0;
+const TAG={new:["Not downloaded","new"],queued:["Queued","act"],extracting:["Starting…","act"],downloading:["Downloading","act"],processing:["Processing…","act"],done:["Downloaded","ok"],failed:["Failed","bad"],cancelled:["Cancelled","bad"],expired:["File expired","new"]};
+const tagOf=v=>{let[t,c]=TAG[v.state]||TAG.new;if(v.state==="downloading")t+=" "+Math.round(v.percent)+"%";if(v.state==="done"&&v.kept)t+=" · saved";return[t,c]};
+function avHtml(c,big){
+  const l=esc((c.name||"?").replace(/^@/,"").trim().charAt(0).toUpperCase()||"?");
+  const img=c.has_avatar?`<img src="${API}/channels/${c.id}/avatar?v=${Math.floor(c.updated_at)}" alt="" loading="lazy" onerror="this.remove()">`:"";
+  return `<span class="cav${big?" big":""}" style="--h:${hue(c.name)}"><span>${l}</span>${img}</span>`;
+}
+function route(){
+  const h=location.hash.replace(/^#\/?/,""),m=h.match(/^channel\/([0-9a-f]{32})$/);
+  if(m){tab="channels";if(chId!==m[1]){chId=m[1];chData=null;sel.clear();$("#vq").value="";$("#chmsg").innerHTML=""}}
+  else{tab=h==="channels"?"channels":"queue";chId=null;chData=null}
+  for(const t of["queue","channels"]){$("#tab-"+t).setAttribute("aria-selected",String(tab===t));$("#pane-"+t).hidden=tab!==t}
+  $("#ch-list").hidden=!!chId;$("#ch-view").hidden=!chId;
+  if(tab==="channels")chId?openChannel():loadChannels();
+}
+async function loadChannels(){
+  try{
+    const l=await api("/channels");chans=l;
+    $("#n-ch").textContent=l.length?String(l.length):"";
+    $("#chcount").textContent=l.length?`${l.length} channel${l.length>1?"s":""}`:"";
+    $("#cgrid").innerHTML=l.length?l.map(c=>`<button class="cc" data-open="${c.id}">${avHtml(c)}<span class="cn">${esc(c.name)}</span><span class="cm">${esc(c.site_name)} · ${c.video_count} video${c.video_count===1?"":"s"}${c.downloaded?" · "+c.downloaded+" downloaded":""}</span></button>`).join("")
+      :`<p class="empty"><strong>No channels yet.</strong>Paste a channel link above, or download any video and its channel appears here.</p>`;
+  }catch{}
+}
+async function openChannel(){
+  const id=chId;
+  try{const d=await api("/channels/"+id);if(id!==chId)return;chData=d;paintChannel()}
+  catch(e){if(e.code==="not_found")location.hash="#channels";else msg(e.title+". "+e.message,true)}
+}
+function paintChannel(){
+  const d=chData;if(!d)return;
+  $("#chavw").innerHTML=avHtml(d,true);$("#chname").textContent=d.name;
+  $("#chrefresh").hidden=!d.can_refresh;$("#chmore").hidden=!d.can_more;
+  renderGrid();paintOpts();paintBar();
+}
+function paintMeta(){const d=chData,n=d.videos.length,k=d.videos.filter(v=>v.state==="done").length;
+  $("#chmeta").textContent=`${d.site_name} · ${n} video${n===1?"":"s"} · ${k} downloaded`}
+function visible(){
+  const q=$("#vq").value.trim().toLowerCase(),idx=new Map(chData.videos.map((v,i)=>[v.id,i]));
+  const by={new:(a,b)=>idx.get(a.id)-idx.get(b.id),old:(a,b)=>idx.get(b.id)-idx.get(a.id),
+    long:(a,b)=>(b.duration||0)-(a.duration||0),short:(a,b)=>(a.duration||1e9)-(b.duration||1e9),
+    views:(a,b)=>(b.views||0)-(a.views||0),todo:(a,b)=>(a.state==="done")-(b.state==="done")||idx.get(a.id)-idx.get(b.id)};
+  return chData.videos.filter(v=>!q||(v.title||"").toLowerCase().includes(q)).sort(by[$("#vsort").value]||by.new);
+}
+function vHtml(v){
+  const th=v.thumb?`<img src="${API}/channel-videos/${v.id}/thumb" alt="" loading="lazy" onerror="this.remove()">`:"";
+  const meta=[fdate(v.upload_date),v.views!=null?nf.format(v.views)+" views":"",v.state==="done"&&v.size_bytes?mb(v.size_bytes):""].filter(Boolean).join(" · ");
+  const on=sel.has(v.id);
+  return `<label class="vc${on?" sel":""}" data-vid="${v.id}"><span class="vt">${th}<input type="checkbox" class="vck" data-vid="${v.id}"${on?" checked":""} aria-label="Select ${esc(v.title||"video")}">${v.duration?`<span class="vd">${dur(v.duration)}</span>`:""}<span class="vbar" hidden><b></b></span></span>
+    <span class="vb"><span class="vtt">${esc(v.title||"Untitled")}</span><span class="vm">${esc(meta)}</span><span class="vtag" data-st></span></span></label>`;
+}
+function renderGrid(){
+  const l=visible();chSig=l.map(v=>v.id+(v.thumb?"t":"")).join();
+  $("#vgrid").innerHTML=l.length?l.map(vHtml).join(""):`<p class="empty">${chData.videos.length?"No videos match your search.":"This channel has no videos yet."}</p>`;
+  $("#vcount").textContent=chData.videos.length?`Showing ${l.length} of ${chData.videos.length}`:"";
+  patchGrid();
+}
+function patchGrid(){
+  const by=new Map(chData.videos.map(v=>[v.id,v]));
+  $("#vgrid").querySelectorAll(".vc").forEach(el=>{
+    const v=by.get(el.dataset.vid);if(!v)return;
+    const[t,c]=tagOf(v),tag=el.querySelector("[data-st]");tag.textContent=t;tag.className="vtag "+c;
+    const act=["queued","extracting","downloading","processing"].includes(v.state),bar=el.querySelector(".vbar");
+    bar.hidden=!act;bar.firstElementChild.style.width=(v.state==="downloading"?Math.round(v.percent):v.state==="queued"?0:100)+"%";
+  });
+  paintMeta();
+}
+function paintOpts(){
+  const opts=chMode==="video"?["1080p","720p","480p"]:["mp3","m4a"];
+  if(!opts.includes(chQual))chQual=opts[0];
+  $("#abopts").innerHTML=seg("Type","cl1",["video","audio"],chMode,"cmode")+seg("Quality","cl2",opts,chQual,"cq");
+}
+function paintBar(){
+  const n=sel.size,total=chData?chData.videos.length:0;
+  $("#asel").textContent=n?`${n} selected`:"None selected";
+  $("#bt-dl").textContent=n?`Download ${n} selected`:"Download selected";
+  $("#bt-dl").disabled=$("#bt-save").disabled=$("#bt-rm").disabled=chBusy||!n;
+  $("#bt-all").disabled=chBusy||!total;
+}
+function msg(t,bad){$("#chmsg").innerHTML=t?`<p class="${bad?"err":"okmsg"}">${esc(t)}</p>`:""}
+const plural=(n,w)=>n+" "+w+(n===1?"":"s");
+async function pick(all,save){
+  if(chBusy||!chData)return;
+  const count=all?chData.videos.length:sel.size;if(!count)return;
+  if(all&&count>25&&!confirm(`Add all ${count} videos to the download queue?`))return;
+  chBusy=true;paintBar();msg("");
+  try{
+    const r=await api(`/channels/${chId}/download`,{method:"POST",body:JSON.stringify({video_ids:all?null:[...sel],kind:chMode,quality:chQual,save})});
+    const p=[];
+    if(r.queued)p.push("Queued "+plural(r.queued,"video"));
+    if(r.existing)p.push(plural(r.existing,"video")+" already queued or downloaded");
+    if(r.failed)p.push(plural(r.failed,"video")+" could not be added"+(r.error?" ("+r.error.title+")":""));
+    if(r.queued&&r.saved&&r.saved_to)p.push("Copies are kept in "+r.saved_to);
+    msg(p.join(". ")+".",!!r.failed&&!r.queued);
+    if(!all){sel.clear();renderGrid()}
+  }catch(e){msg(e.title+". "+e.message,true)}
+  finally{chBusy=false;paintBar()}
+}
+async function removeSel(){
+  if(chBusy||!chData)return;
+  const have=chData.videos.filter(v=>sel.has(v.id)&&v.state!=="new").length;
+  if(!have){msg("Nothing to remove. None of the selected videos has been downloaded or queued.",true);return}
+  if(!confirm(`Remove ${plural(have,"download")}? The files are deleted from the server. The videos stay in this list.`))return;
+  chBusy=true;paintBar();
+  try{const r=await api(`/channels/${chId}/remove`,{method:"POST",body:JSON.stringify({video_ids:[...sel]})});
+    msg(`Removed ${plural(r.removed,"download")}.`);sel.clear();renderGrid()}
+  catch(e){msg(e.title+". "+e.message,true)}
+  finally{chBusy=false;paintBar()}
+}
+async function refreshRemote(more,btn){
+  busy(btn,true,more?"Loading…":"Checking…");msg("");
+  try{const before=chData.videos.length;chData=await api(`/channels/${chId}/refresh`,{method:"POST",body:JSON.stringify({more})});
+    paintChannel();const add=chData.videos.length-before;
+    msg(add>0?`Found ${plural(add,"new video")}.`:(more?"That is every video the channel lists.":"No new videos."))}
+  catch(e){msg(e.title+". "+e.message,true)}
+  finally{busy(btn,false)}
+}
+async function reloadChannel(){
+  const id=chId;if(!id)return;
+  try{
+    const d=await api("/channels/"+id);if(id!==chId)return;chData=d;
+    for(const x of[...sel])if(!d.videos.some(v=>v.id===x))sel.delete(x);
+    $("#chavw").innerHTML=avHtml(d,true);$("#chrefresh").hidden=!d.can_refresh;$("#chmore").hidden=!d.can_more;
+    visible().map(v=>v.id+(v.thumb?"t":"")).join()!==chSig?renderGrid():patchGrid();paintBar();
+  }catch(e){if(e.code==="not_found"&&chId===id)location.hash="#channels"}
+}
+const reloadChannelSoon=deb(reloadChannel,400),loadChannelsSoon=deb(()=>loadChannels(),700),loadSideSoon=deb(()=>loadSide(),1500);
+function schedPatch(){if(raf)return;raf=requestAnimationFrame(()=>{raf=0;if(chData)patchGrid()})}
+function applyJob(j){
+  if(!chData)return;let hit=false;
+  for(const v of chData.videos)if(v.url===j.url){hit=true;Object.assign(v,{state:j.state,stage:j.stage,percent:j.percent,job_id:j.id,size_bytes:j.size_bytes,kind:j.kind,quality:j.quality,kept:j.kept})}
+  if(hit)schedPatch();
+}
+function applyRemoved(id){
+  if(!chData)return;let hit=false;
+  for(const v of chData.videos)if(v.job_id===id){hit=true;Object.assign(v,{state:"new",stage:null,percent:0,job_id:null,size_bytes:null,kept:false})}
+  if(hit)schedPatch();
+}
+
 async function loadSide(){
   try{
     const [p,s]=await Promise.all([api("/platforms/health"),api("/system")]);
-    $("#plat").innerHTML=p.map(x=>`<li><div>${esc(x.name)}<small>${esc(x.detail)}</small></div><span class="badge ${x.status}">${esc(x.label)}</span></li>`).join("");
+    $("#plat").innerHTML=p.map(x=>{const st=x.stats||{};
+      const line=st.done?`<small>${st.done} downloaded · ${size(st.bytes)} · peak ${spd(st.peak_bps)}</small>`:"";
+      return `<li><div>${esc(x.name)}<small>${esc(x.detail)}</small>${line}</div><span class="badge ${x.status}">${esc(x.label)}</span></li>`}).join("");
+    const t=s.totals||{};
     $("#sys").innerHTML=`<dt>Download workers</dt><dd>${s.workers.busy} of ${s.workers.total} busy</dd>
       <dt>Extractor</dt><dd>${esc(s.engine.name)} ${esc(s.engine.version)}</dd>
       <dt>Files deleted after</dt><dd>${s.retention_days} days</dd>
-      <dt>Storage used</dt><dd>${mb(s.storage.used_bytes)} of ${mb(s.storage.total_bytes)}</dd>`;
+      <dt>Storage used</dt><dd>${mb(s.storage.used_bytes)} of ${mb(s.storage.total_bytes)}</dd>
+      <dt>Total downloads</dt><dd>${t.done||0}</dd>
+      <dt>Total downloaded</dt><dd>${size(t.bytes)}</dd>
+      <dt>Peak speed</dt><dd>${spd(t.peak_bps)}${t.peak_at?" · "+pdate(t.peak_at):""}</dd>
+      <dt>Failed</dt><dd>${t.failed||0}</dd>`;
   }catch{}
 }
 async function loadJobs(){try{const l=await api("/jobs");jobs=new Map(l.map(j=>[j.id,j]));render()}catch{}}
 function connect(){
   const es=new EventSource(API+"/events");
-  es.addEventListener("job",e=>{const j=JSON.parse(e.data);jobs.set(j.id,j);render()});
-  es.addEventListener("removed",e=>{jobs.delete(JSON.parse(e.data).id);render()});
-  es.onopen=loadJobs;  // refetch after every (re)connect so nothing is missed
+  es.addEventListener("job",e=>{const j=JSON.parse(e.data);jobs.set(j.id,j);render();applyJob(j);
+    if(j.state==="done"||j.state==="failed"){loadSideSoon();if(j.state==="done")loadChannelsSoon()}});
+  es.addEventListener("removed",e=>{const id=JSON.parse(e.data).id;jobs.delete(id);render();applyRemoved(id);loadChannelsSoon()});
+  es.addEventListener("channel",e=>{const d=JSON.parse(e.data);if(chId&&d.id===chId)reloadChannelSoon();else{chans=null;loadChannelsSoon()}});
+  es.onopen=()=>{loadJobs();loadChannels();if(chId)reloadChannel()};  // refetch after every (re)connect so nothing is missed
 }
 
 $("#check").onclick=check;
-$("#expand").onclick=expand;
+$("#expand").onclick=()=>{const u=urlsIn($("#url").value);addChannel(u.length===1?u[0]:"",$("#expand"),"#err")};
+$("#chadd").onclick=()=>addChannel(urlsIn($("#churl").value)[0]||$("#churl").value.trim(),$("#chadd"),"#cherr");
+$("#churl").addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();$("#chadd").click()}});
+$("#chback").onclick=()=>{location.hash="#channels"};
+$("#chrefresh").onclick=e=>refreshRemote(false,e.currentTarget);
+$("#chmore").onclick=e=>refreshRemote(true,e.currentTarget);
+$("#chdel").onclick=async()=>{
+  if(!chData||!confirm(`Remove "${chData.name}" from your library? Downloaded files are not deleted.`))return;
+  try{await api("/channels/"+chId,{method:"DELETE"});chans=null;location.hash="#channels"}catch(e){msg(e.title+". "+e.message,true)}
+};
+$("#vq").addEventListener("input",()=>chData&&renderGrid());
+$("#vsort").addEventListener("change",()=>chData&&renderGrid());
+$("#vall").onclick=()=>{if(!chData)return;visible().forEach(v=>sel.add(v.id));renderGrid();paintBar()};
+$("#vnone").onclick=()=>{sel.clear();if(chData)renderGrid();paintBar()};
+document.addEventListener("change",e=>{
+  const k=e.target.closest&&e.target.closest(".vck");if(!k)return;
+  k.checked?sel.add(k.dataset.vid):sel.delete(k.dataset.vid);
+  k.closest(".vc").classList.toggle("sel",k.checked);paintBar();
+});
+window.addEventListener("hashchange",route);
 $("#url").addEventListener("input",grow);
 $("#url").addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();check()}});
 document.addEventListener("click",async e=>{
   const b=e.target.closest("button");if(!b)return;const d=b.dataset;
   try{
-    if(d.mode){mode=d.mode;if(bulk){qual=mode==="video"?"720p":"mp3";renderBulk()}else{qual=mode==="video"?cur.video_qualities[0]:cur.audio_qualities[0];renderPreview()}}
+    if(d.tab)location.hash=d.tab==="channels"?"#channels":"#queue";
+    else if(d.open)location.hash="#channel/"+d.open;
+    else if(d.cmode){chMode=d.cmode;chQual=d.cmode==="video"?"720p":"mp3";paintOpts()}
+    else if(d.cq){chQual=d.cq;paintOpts()}
+    else if(d.themeSet)setTheme(d.themeSet);
+    else if(b.id==="bt-dl")await pick(false,false);
+    else if(b.id==="bt-all")await pick(true,false);
+    else if(b.id==="bt-save")await pick(false,true);
+    else if(b.id==="bt-rm")await removeSel();
+    else if(b.id==="resetstats"){if(confirm("Reset the download totals and peak speed? Platform health is not affected.")){await api("/stats/reset",{method:"POST"});await loadSide()}}
+    else if(d.mode){mode=d.mode;if(bulk){qual=mode==="video"?"720p":"mp3";renderBulk()}else{qual=mode==="video"?cur.video_qualities[0]:cur.audio_qualities[0];renderPreview()}}
     else if(d.q){qual=d.q;bulk?renderBulk():renderPreview()}
     else if(b.id==="go")await addJob();
     else if(b.id==="goall")await addAll();
@@ -308,17 +620,16 @@ document.addEventListener("click",async e=>{
   }catch(err){showErr(err)}
 });
 $("#host").textContent=location.host;
-const THEMES=["system","light","dark"],THEME_LABEL={system:"Theme: Auto",light:"Theme: Light",dark:"Theme: Dark"};
-let theme="system";try{const t=localStorage.getItem("stashd-theme");if(THEMES.includes(t))theme=t}catch{}
-function applyTheme(){
+const THEMES=["light","system","dark"];
+let theme="system";try{const t=localStorage.getItem("stashd-theme");if(t==="light"||t==="dark")theme=t}catch{}
+function applyTheme(){  // "system" sets no data-theme, so the CSS follows the device setting and changes with it
   const r=document.documentElement;
   if(theme==="system")delete r.dataset.theme;else r.dataset.theme=theme;
-  $("#theme").textContent=THEME_LABEL[theme];
-  $("#theme").title="Colour theme: Auto follows your system. Click to switch.";
+  document.querySelectorAll("[data-theme-set]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.themeSet===theme)));
 }
-$("#theme").onclick=()=>{theme=THEMES[(THEMES.indexOf(theme)+1)%3];try{if(theme==="system")localStorage.removeItem("stashd-theme");else localStorage.setItem("stashd-theme",theme)}catch{}applyTheme()};
+function setTheme(t){if(!THEMES.includes(t))return;theme=t;try{if(t==="system")localStorage.removeItem("stashd-theme");else localStorage.setItem("stashd-theme",t)}catch{}applyTheme()}
 applyTheme();
-render();loadJobs();loadSide();connect();setInterval(loadSide,30000);
+render();loadJobs();loadChannels();loadSide();connect();route();setInterval(loadSide,30000);
 setInterval(render,60000);
 </script>
 </body>

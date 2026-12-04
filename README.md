@@ -11,7 +11,9 @@ Use it only for content you own or have permission to save. Downloading from the
 - Video (1080p, 720p, 480p, merged to MP4) or audio (MP3, M4A).
 - **Thumbnails** in the preview and the queue. The server saves its own copy, so they keep working after the platform's link expires.
 - **Bulk download:** paste several links (one per line, any mix of the four sites), choose one quality, press Add all. Bad links are skipped and left in the box.
-- **Channel, profile or playlist:** paste its link and press "List a channel or playlist". It fills the box with up to 50 videos. Delete lines you don't want, then add them all.
+- **Channels (albums):** open the **Channels** tab, paste a channel, profile or playlist link and press **Add channel**. Each channel becomes an album card (picture, name, video count). Click it to see every video with its thumbnail, length, date and views, tick the ones you want, then press **Download selected**, **Download all**, **Download and save** or **Remove selected**. Search, sort, **Refresh** (new uploads) and **Load more** (older videos) are on the channel page. Any video you download the normal way is filed under its channel automatically.
+- **Download and save:** also keeps a permanent copy in `STASHD_EXPORT_DIR`, or in `data/saved/<Site>/<channel>/` if no export folder is set. Plain downloads still expire after the retention period.
+- **Saved statistics:** per platform and overall: downloads, failures, total size and peak download speed. They are stored in the database and survive restarts; removing a job or an expired file never lowers them. The platform health history and a paused platform also survive restarts. "Reset statistics" clears the counters.
 - **Export folder:** set `STASHD_EXPORT_DIR` and every finished file is also copied to `<folder>\<Site>\<uploader>\`. Those copies are never auto-deleted.
 - Queue with live progress (queued, extracting, downloading, processing, done), retry, cancel and remove.
 - Automatic retries with backoff for temporary errors such as rate limits and network drops.
@@ -20,7 +22,7 @@ Use it only for content you own or have permission to save. Downloading from the
 - Per-site cookie files for logins, with expiry warnings in the health panel.
 - Files are deleted automatically after `STASHD_RETENTION_DAYS` (default 7).
 - Limits on duration, file size, free disk, queue length and requests per minute.
-- Light and dark themes: follows your system by default, with a switch in the header.
+- Light and dark themes: sun, monitor and moon icons in the header. The default is **System**, which follows your device and changes with it; the sun and moon icons override it.
 - A JSON API and server-sent events for your own tools.
 
 ## Quick start (no Docker)
@@ -78,14 +80,20 @@ All settings are environment variables or lines in `.env`. See `.env.example` fo
 | `STASHD_RATE_PER_MIN` | 30 | Requests per minute per client |
 | `STASHD_EXPORT_DIR` | empty | Also copy finished files to this folder (e.g. `E:\Videos\Stashd`) |
 | `STASHD_MAX_BULK` | 50 | Links accepted in one bulk add |
-| `STASHD_MAX_EXPAND` | 50 | Videos listed from one channel or playlist |
+| `STASHD_MAX_EXPAND` | 50 | Videos listed at a time from one channel or playlist (also the "Load more" step) |
+| `STASHD_MAX_CHANNEL_VIDEOS` | 500 | Most videos kept on one channel page |
+| `STASHD_MIN_INTERVAL` | 1.5 | Seconds between requests to the same site |
+| `STASHD_PROBE_TTL` | 300 | Seconds a link check is cached |
+| `STASHD_MAX_ATTEMPTS` | 3 | Tries per job before it fails for good |
+| `STASHD_BACKOFF` | 30,120,600 | Seconds to wait before each retry |
+| `STASHD_AUTO_UPDATE` | 1 | Docker only: update yt-dlp on every container start |
 | `STASHD_TRUST_PROXY` | 0 | Use the proxy's `X-Forwarded-For` |
 
 ## Project layout
 
 ```
 app.py            start here
-stashd/           main.py (API), jobs.py (queue and workers), engine.py (yt-dlp),
+stashd/           main.py (API), jobs.py (queue and workers), channels.py (channel albums), engine.py (yt-dlp),
                   db.py, infra.py, security.py, errors.py, config.py, static/index.html (UI)
 tests/            pytest
 ```
@@ -96,7 +104,9 @@ Downloading many videos quickly is what gets an IP blocked or an account flagged
 
 ## Things to know
 
-- **Where files go.** Everything lives in `data/files` and is deleted after the retention period. For permanent copies use `STASHD_EXPORT_DIR`, or press Save file in the browser.
+- **Where files go.** Everything lives in `data/files` and is deleted after the retention period. For permanent copies use `STASHD_EXPORT_DIR`, press **Download and save** on a channel page, or press Save file in the browser.
+- **Channel pages list, they don't probe.** Listing a channel is one request, so sizes are shown only after a video is downloaded. Instagram and TikTok often give fewer details (no views, no picture) and usually need a cookie file.
+- **Statistics start fresh** after updating to this version: older downloads did not record their speed, so only new downloads are counted.
 - **Single process.** The queue, workers and rate limiter are in memory and the database is local SQLite. Do not run multiple uvicorn workers or replicas.
 - **Keep yt-dlp current.** Platforms change often. The container updates yt-dlp on start; restart it (e.g. a weekly cron) to stay current. "Extractor needs an update" errors mean it is time.
 - **YouTube** may need cookies, and a JS runtime (Deno is bundled in the image). From datacenter IPs it often shows a bot check.
@@ -109,15 +119,38 @@ Downloading many videos quickly is what gets an IP blocked or an account flagged
 | Method | Path | Purpose |
 |---|---|---|
 | POST | `/probe` | `{url}` → title, qualities, size estimates |
+| POST | `/expand` | `{url}` → plain list of video links behind a channel (kept for scripts; the UI uses `/channels`) |
 | POST | `/jobs` | `{url, kind: video\|audio, quality}` → job (201 new, 200 existing) |
 | GET | `/jobs`, `/jobs/{id}` | list / fetch |
 | POST | `/jobs/{id}/retry`, `/cancel` | |
 | DELETE | `/jobs/{id}` | remove job and file |
 | GET | `/jobs/{id}/file` | download (Range supported) |
 | GET | `/events`, `/jobs/{id}/events` | server-sent events |
-| GET | `/platforms/health`, `/system` | status panels |
+| GET | `/platforms/health`, `/system` | status panels. `/platforms/health` gives each platform a `stats` object and `/system` gives a `totals` object (see below) |
+| POST | `/stats/reset` | clear the download totals and peak speed |
+| GET | `/channels`, `/channels/{id}` | list albums / one channel with its videos and their download status |
+| POST | `/channels` | `{url}` → add or update a channel from its link |
+| POST | `/channels/{id}/refresh` | `{more: bool}` → check for new uploads, or list older ones |
+| POST | `/channels/{id}/download` | `{video_ids \| null, kind, quality, save}` → queue the picked videos (null = all) |
+| POST | `/channels/{id}/remove` | `{video_ids}` → delete those downloads (videos stay listed) |
+| DELETE | `/channels/{id}` | remove the album (downloads are kept) |
+| GET | `/channels/{id}/avatar`, `/channel-videos/{id}/thumb` | saved pictures |
 
  Errors look like `{"error": {"code", "title", "message", "retryable"}}`.
+
+### Statistics fields
+
+`stats` (per platform) and `totals` (all platforms) have the same shape:
+
+| Field | Meaning |
+|---|---|
+| `done` | downloads completed |
+| `failed` | downloads that failed for good |
+| `bytes` | total size downloaded |
+| `peak_bps` | highest speed of any single download, in bytes per second (sampled about twice a second) |
+| `peak_at` | when that peak was seen (Unix time) |
+
+The counters only go up. Removing a job, an expired file or the retention cleanup never lowers them; only `POST /stats/reset` does.
 
 ## Tests
 
