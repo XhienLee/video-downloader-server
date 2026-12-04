@@ -9,10 +9,10 @@ def load_env(path: Path) -> None:
     if not path.is_file():
         return
     for line in path.read_text(encoding="utf-8").splitlines():
-        line = line.split(" #")[0].strip()  # allow trailing comments
+        line = line.split(" #")[0].strip()
         if line and not line.startswith("#") and "=" in line:
             k, v = line.split("=", 1)
-            os.environ.setdefault(k.strip(), v.strip().strip('"').strip("'"))  # real env vars win
+            os.environ.setdefault(k.strip(), v.strip().strip('"').strip("'"))
 
 
 if __name__ == "__main__":
