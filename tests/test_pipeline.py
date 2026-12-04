@@ -61,7 +61,7 @@ async def _pipeline():
             seen.add(data["state"])
     assert {"queued", "extracting", "downloading", "processing", "done"} <= seen, seen
 
-    repo.update(job["id"], expires_at=time.time() - 1)  # retention
+    repo.update(job["id"], expires_at=time.time() - 1)
     assert svc.expire_old() == 1 and repo.get(job["id"])["state"] == "expired"
     assert not (s.files_dir / a["file_key"]).exists()
     assert svc.retry(job["id"]) and repo.get(job["id"])["state"] == "queued"

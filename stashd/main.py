@@ -5,13 +5,14 @@ import re
 import time
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Literal
+from typing import Literal, Optional
 
 from fastapi import APIRouter, FastAPI, Request
 from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
+from .channels import ChannelService
 from .config import settings as S
 from .db import Repo
 from .engine import make_engine
@@ -25,10 +26,11 @@ STATUS = {"invalid_url": 400, "unsupported_url": 400, "rate_limited": 429,
           "platform_degraded": 503, "disk_full": 503, "queue_full": 503}
 
 repo = Repo(S.db_path)
-bus, health = EventBus(), Health()
+bus, health = EventBus(), Health(repo=repo)
 storage = LocalStorage(S.files_dir)
 engine = make_engine(S)
 svc = JobService(S, repo, engine, storage, bus, health)
+channels = ChannelService(S, repo, engine, svc, bus)
 limiter = RateLimiter(S.rate_per_min)
 
 
@@ -101,6 +103,90 @@ async def create_bulk(body: BulkIn, request: Request):
             "failed": sum(1 for r in res if "error" in r)}
 
 
+class ChannelIn(BaseModel):
+    url: str
+
+
+class RefreshIn(BaseModel):
+    more: bool = False
+
+
+class PickIn(BaseModel):
+    video_ids: Optional[list[str]] = None  # None = every video in the channel
+    kind: Literal["video", "audio"] = "video"
+    quality: str = "720p"
+    save: bool = False
+
+
+class RemoveIn(BaseModel):
+    video_ids: list[str]
+
+
+def channel_gone():
+    return JSONResponse({"error": {"code": "not_found", "title": "Not found", "message": "That channel doesn’t exist.", "retryable": False}}, 404)
+
+
+def _image(path: Path, ident: str):
+    if not re.fullmatch(r"[0-9a-f]{32}", ident) or not path.is_file():
+        return not_found()
+    mime = image_mime(path.read_bytes()[:12])
+    if not mime:
+        return not_found()
+    return FileResponse(path, media_type=mime, headers={"Cache-Control": "private, max-age=86400"})
+
+
+@api.get("/channels")
+async def channels_list():
+    return channels.list_view()
+
+
+@api.post("/channels")
+async def channels_add(body: ChannelIn, request: Request):
+    throttle(request)
+    return await channels.add(body.url)
+
+
+@api.get("/channels/{cid}")
+async def channels_get(cid: str):
+    d = channels.detail(cid)
+    return d if d else channel_gone()
+
+
+@api.post("/channels/{cid}/refresh")
+async def channels_refresh(cid: str, request: Request, body: Optional[RefreshIn] = None):
+    throttle(request)
+    d = await channels.refresh(cid, bool(body and body.more))
+    return d if d else channel_gone()
+
+
+@api.post("/channels/{cid}/download")
+async def channels_download(cid: str, body: PickIn, request: Request):
+    throttle(request)
+    r = await channels.download(cid, body.video_ids, body.kind, body.quality, body.save)
+    return r if r else channel_gone()
+
+
+@api.post("/channels/{cid}/remove")
+async def channels_remove(cid: str, body: RemoveIn):
+    n = channels.remove_downloads(cid, body.video_ids)
+    return {"removed": n} if n is not None else channel_gone()
+
+
+@api.delete("/channels/{cid}")
+async def channels_delete(cid: str):
+    return Response(status_code=204) if channels.delete(cid) else channel_gone()
+
+
+@api.get("/channels/{cid}/avatar")
+async def channel_avatar(cid: str):
+    return _image(S.thumbs_dir / f"ca_{cid}.img", cid)
+
+
+@api.get("/channel-videos/{vid}/thumb")
+async def channel_video_thumb(vid: str):
+    return _image(S.thumbs_dir / f"cv_{vid}.img", vid)
+
+
 @api.get("/jobs/{jid}/thumb")
 async def job_thumb(jid: str):
     p = S.thumbs_dir / f"{jid}.img"
@@ -163,7 +249,7 @@ async def job_file(jid: str):
         repo.transition(jid, ("done",), "expired", file_key=None)
         svc.emit(jid)
         return JSONResponse({"error": {"code": "gone", "title": "File expired", "message": "The file was deleted. Retry to fetch it again.", "retryable": False}}, 410)
-    return FileResponse(path, filename=j["filename"])  # attachment + Range support; an S3 backend would 302 to a presigned URL
+    return FileResponse(path, filename=j["filename"])
 
 
 async def _stream(request: Request, job_id: str | None):
@@ -174,7 +260,7 @@ async def _stream(request: Request, job_id: str | None):
             try:
                 seq, ev, data = await asyncio.wait_for(q.get(), 15)
             except asyncio.TimeoutError:
-                yield ": ping\n\n"  # heartbeat keeps proxies from closing the stream
+                yield ": ping\n\n"
                 continue
             if job_id and data.get("id") != job_id:
                 continue
@@ -196,10 +282,24 @@ async def job_events(jid: str, request: Request):
     return StreamingResponse(_stream(request, jid), media_type="text/event-stream", headers=SSE_HEADERS)
 
 
+def stat_view(row):
+    row = row or {}
+    return {"done": row.get("done") or 0, "failed": row.get("failed") or 0, "bytes": row.get("bytes") or 0,
+            "peak_bps": row.get("peak_bps") or 0, "peak_at": row.get("peak_at")}
+
+
 @api.get("/platforms/health")
 async def platforms():
-    return [{"site": k, "name": name, **health.snapshot(k, cookie_days_left(S.cookies_dir / f"{k}.txt"))}
+    st = repo.stats_all()
+    return [{"site": k, "name": name, **health.snapshot(k, cookie_days_left(S.cookies_dir / f"{k}.txt")), "stats": stat_view(st.get(k))}
             for k, (name, _) in SITES.items()]
+
+
+@api.post("/stats/reset")
+async def stats_reset():
+    repo.stats_reset()  # counters and peak only; the health history that drives the circuit breaker stays
+    svc._peak.clear()
+    return {"ok": True}
 
 
 _usage = [0.0, (0, 0)]
@@ -212,7 +312,8 @@ async def system():
         _usage[0] = time.monotonic()
     used, total = _usage[1]
     return {"workers": {"busy": svc.busy, "total": S.workers}, "engine": {"name": engine.name, "version": engine.version},
-            "retention_days": S.retention_days, "storage": {"used_bytes": used, "total_bytes": total}}
+            "retention_days": S.retention_days, "storage": {"used_bytes": used, "total_bytes": total},
+            "totals": stat_view(repo.stats_all().get("all"))}
 
 
 @app.get("/healthz")

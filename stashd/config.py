@@ -24,8 +24,9 @@ class Settings:
     min_free_mb: int = _i("STASHD_MIN_FREE_MB", 1024)
     max_active_jobs: int = _i("STASHD_MAX_ACTIVE_JOBS", 100)
     export_dir: str = os.getenv("STASHD_EXPORT_DIR", "")  # if set, finished files are also copied to <dir>/<Site>/<uploader>/
-    max_bulk: int = _i("STASHD_MAX_BULK", 50)              # links per bulk request
-    max_expand: int = _i("STASHD_MAX_EXPAND", 50)          # videos listed from one channel or playlist
+    max_bulk: int = _i("STASHD_MAX_BULK", 50)
+    max_expand: int = _i("STASHD_MAX_EXPAND", 50)
+    max_channel_videos: int = _i("STASHD_MAX_CHANNEL_VIDEOS", 500)  # most videos kept in one channel page ("Load more" stops here)
     max_attempts: int = _i("STASHD_MAX_ATTEMPTS", 3)
     backoff_s: tuple = tuple(int(x) for x in os.getenv("STASHD_BACKOFF", "30,120,600").split(","))
 
@@ -42,12 +43,16 @@ class Settings:
         return self.data_dir / "thumbs"
 
     @property
+    def saved_dir(self) -> Path:
+        return self.data_dir / "saved"  # "Download and save" copies land here when STASHD_EXPORT_DIR is not set
+
+    @property
     def tmp_dir(self) -> Path:
         return self.data_dir / "tmp"
 
     @property
     def cookies_dir(self) -> Path:
-        return self.data_dir / "cookies"  # one Netscape-format file per site: youtube.txt, instagram.txt ...
+        return self.data_dir / "cookies"
 
 
 settings = Settings()
