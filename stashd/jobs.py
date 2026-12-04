@@ -4,6 +4,7 @@ import asyncio
 import hashlib
 import logging
 import shutil
+import threading
 import time
 import uuid
 from collections import defaultdict
@@ -33,6 +34,7 @@ class JobService:
         self.cache: dict[str, tuple[float, Probe]] = {}
         self.tasks: list[asyncio.Task] = []
         self.bg: set[asyncio.Task] = set()
+        self._export_lock = threading.Lock()
         self._peak: dict[str, float] = {}
 
     async def start(self):
@@ -372,10 +374,11 @@ class JobService:
             folder = Path(base) / SITES[site][0] / safe_filename(uploader or "unknown", 60)
             folder.mkdir(parents=True, exist_ok=True)
             src = self.storage.path(key)
-            dest = folder / filename
-            if dest.exists():
-                dest = folder / f"{dest.stem} [{jid[:6]}]{dest.suffix}"
-            shutil.copy2(src, dest)
+            with self._export_lock:
+                dest = folder / filename
+                if dest.exists():
+                    dest = folder / f"{dest.stem} [{jid[:6]}]{dest.suffix}"
+                shutil.copy2(src, dest)
         except Exception:
             log.exception("export of job %s failed", jid)
 
