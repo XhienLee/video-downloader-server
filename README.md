@@ -1,5 +1,7 @@
 # video-downloader-server
 
+[![tests](https://github.com/XhienLee/video-downloader-server/actions/workflows/tests.yml/badge.svg)](https://github.com/XhienLee/video-downloader-server/actions/workflows/tests.yml)
+
 **Stashd** is a self-hosted web service and API for [yt-dlp](https://github.com/yt-dlp/yt-dlp). Paste a link from YouTube, TikTok, Instagram or Facebook, pick video or audio, and it queues the download, shows live progress, and keeps the file for a few days.
 
 Use it only for content you own or have permission to save. Downloading from these platforms can break their terms and copyright law.
@@ -59,7 +61,7 @@ Logs: `docker compose logs -f`. Update: `docker compose restart` (it updates yt-
 
 ## Setup
 
-1. **No login.** Stashd has no accounts or passwords. It listens on `127.0.0.1` (this computer only) by default, and the Docker setup is also local-only. If you expose it to other people, put it behind something that does access control, such as a VPN, Tailscale, or a reverse proxy with authentication.
+1. **Login is off by default.** Stashd listens on `127.0.0.1` (this computer only) by default, and the Docker setup is also local-only. Before you let anyone else reach it, set `STASHD_PASSWORD` (see **Password** below) or put it behind a VPN, Tailscale, or a reverse proxy with authentication.
 2. **Optional: add cookies** for logins. Use a browser extension that exports "cookies.txt" (Netscape format) while signed in,
    and save it as `data/cookies/instagram.txt` (or `youtube.txt`, `tiktok.txt`, `facebook.txt`). Use a throwaway account,
    since platforms can flag accounts used this way. Restart is not needed; the file is read on each job.
@@ -89,6 +91,7 @@ All settings are environment variables or lines in `.env`. See `.env.example` fo
 | `STASHD_PROBE_TTL` | 300 | Seconds a link check is cached |
 | `STASHD_MAX_ATTEMPTS` | 3 | Tries per job before it fails for good |
 | `STASHD_BACKOFF` | 30,120,600 | Seconds to wait before each retry |
+| `STASHD_PASSWORD` | (empty) | Asks for this password on every page and call. Empty means no login (see **Password**) |
 | `STASHD_ALLOW_ANY_SITE` | 0 | `1` accepts links from any public site yt-dlp supports (see **Other sites**) |
 | `STASHD_AUTO_REFRESH_MINUTES` | 180 | How often followed channels are checked. 0 turns automatic checking off |
 | `STASHD_AUTO_DOWNLOAD_MAX` | 10 | Most new videos queued per check of one channel |
@@ -105,11 +108,32 @@ stashd/           main.py (API), jobs.py (queue and workers), channels.py (chann
 tests/            pytest
 ```
 
+## Password
+
+Set `STASHD_PASSWORD` in `.env` and restart. Every page, API call, file download and ZIP then needs it; only `/healthz` and `/readyz` (the Docker health check) stay open. Leave it empty to run with no login, which is the default and fine while Stashd only listens on this computer.
+
+- The browser shows its own sign-in box. Type anything as the user name and the password in the second field. The browser remembers it until you close it.
+- Scripts: `curl -u me:YOUR_PASSWORD http://localhost:8000/api/v1/jobs`.
+- More than 10 wrong passwords a minute from one address are refused for a minute, so the password can't be guessed by trying many.
+- This is HTTP Basic, which sends the password with every request without encrypting it. On `localhost` that is fine. Over a network or the internet, put Stashd behind HTTPS (Caddy or nginx, see Setup) or a VPN.
+- It is one shared password, not accounts. Pick a long one.
+
 ## Other sites
 
 yt-dlp supports well over a thousand sites. By default Stashd accepts only the four named ones. With `STASHD_ALLOW_ANY_SITE=1` it also accepts any other site, which is shown as **Other sites** (queue, statistics, export folder `Other sites/<uploader>`). Cookies for all of them go in one file, `data/cookies/other.txt`; cookies only apply to the domains written in the file.
 
 Before a link is accepted the address must be a normal public website name (not an IP address, a single-word name or a `.local`, `.internal` or `.lan` name) and every address it resolves to must be public, so the server can't be pointed at your router, your PC or a cloud metadata address. This is a best-effort check. A site that redirects to a private address after the check is not caught. There is no login, so anyone who can open this page could make the server fetch from any public site, and some sites need an extractor update or cookies to work. Turn this on only when the server is yours alone, or behind your own access control.
+
+### Hardening Other sites
+
+The built-in check cannot control where yt-dlp connects after it accepts a link, so a site that redirects to a private address, or a DNS answer that changes, can get through. Close that gap outside the app by stopping the downloader from reaching your own network. These are examples; test them on your system.
+
+- **Windows, running `python app.py`:** block the Python that runs Stashd from reaching private ranges. In an administrator Command Prompt (use the real path of the `python.exe` that Task Manager shows for Stashd, under Details, Open file location):
+  `netsh advfirewall firewall add rule name="Stashd no LAN" dir=out action=block program="C:\path\to\python.exe" remoteip=10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,169.254.0.0/16,100.64.0.0/10,fc00::/7,fe80::/10`
+  Do not block `127.0.0.0/8`: Python on Windows uses it internally. If you also serve Stashd to your phone and it stops answering, turn the rule off in Windows Defender Firewall to check. Remove it with `netsh advfirewall firewall delete rule name="Stashd no LAN"`.
+- **Linux with Docker:** drop traffic from the container network to private ranges before it leaves the host. Find the subnet with `docker network inspect stashd_default`, then for each range run `sudo iptables -I DOCKER-USER -s SUBNET -d 192.168.0.0/16 -j DROP` (repeat for `10.0.0.0/8`, `172.16.0.0/12`, `169.254.0.0/16`). Run this last, so it sits above the drops and replies to connections that came in still get through: `sudo iptables -I DOCKER-USER -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT`. These rules are lost on reboot unless you save them (for example with `iptables-persistent`).
+- **Anywhere:** send outgoing traffic through a filtering proxy that refuses private destinations and does its own DNS, then set `HTTPS_PROXY` and `HTTP_PROXY` for Stashd. yt-dlp honours them. This also closes the rebinding gap, because the proxy resolves and connects in one step.
+- Keep `STASHD_ALLOW_ANY_SITE` off unless you need it.
 
 ## Bulk downloads: be gentle
 
@@ -174,7 +198,7 @@ The counters only go up. Removing a job, an expired file or the retention cleanu
 
 ## Tests
 
-They run on the built-in demo engine (no network, no yt-dlp). `tests/test_extras.py` covers extras, ZIP, following and automatic downloads, other-site checks and the saved-copy race; `tests/test_channels.py` covers channels, statistics and migrations; `tests/test_api.py` covers the HTTP layer.
+They run on the built-in demo engine (no network, no yt-dlp). `tests/test_extras.py` covers extras, ZIP, following and automatic downloads, other-site checks and the saved-copy race; `tests/test_channels.py` covers channels, statistics and migrations; `tests/test_gate.py` covers the password; `tests/test_api.py` covers the HTTP layer.
 
 ```bash
 pip install -r requirements-dev.txt && pytest -q
