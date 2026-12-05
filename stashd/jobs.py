@@ -12,7 +12,7 @@ from pathlib import Path
 
 from .config import Settings
 from .db import ACTIVE, ALL, Repo
-from .engine import Cancelled, Probe, Request
+from .engine import EXTRAS, PARTIAL_SUFFIXES, Cancelled, Probe, Request
 from .errors import ERRORS, AppError, classify
 from .infra import EventBus, Health, LocalStorage, fetch_thumbnail
 from .security import SITES, safe_filename, validate_url
@@ -69,7 +69,7 @@ class JobService:
             "percent": j["percent"] or 0, "bytes": j["bytes_done"], "total": j["bytes_total"],
             "speed_bps": j["speed_bps"], "eta_s": j["eta_s"], "size_bytes": j["size_bytes"],
             "filename": j["filename"], "thumb": bool(j["has_thumb"]), "attempt": j["attempt"], "error": err,
-            "url": j["canonical_url"], "kept": bool(j.get("keep")),
+            "url": j["canonical_url"], "kept": bool(j.get("keep")), "extras": [x for x in (j.get("extras") or "").split(",") if x],
             "created_at": j["created_at"], "expires_at": j["expires_at"],
         }
 
@@ -92,7 +92,7 @@ class JobService:
         return pr
 
     async def probe(self, url: str) -> dict:
-        canon, site = validate_url(url)
+        canon, site = validate_url(url, self.s.allow_any_site)
         if self.health.is_open(site):
             raise AppError("platform_degraded")
         try:
@@ -107,7 +107,7 @@ class JobService:
         }
 
     async def expand(self, url: str) -> dict:
-        canon, site = validate_url(url)
+        canon, site = validate_url(url, self.s.allow_any_site)
         if self.health.is_open(site):
             raise AppError("platform_degraded")
         try:
@@ -119,7 +119,7 @@ class JobService:
         out, seen = [], set()
         for it in items:
             try:
-                c, s = validate_url(it["url"])
+                c, s = validate_url(it["url"], self.s.allow_any_site)
             except AppError:
                 continue
             if c not in seen:
@@ -128,22 +128,23 @@ class JobService:
         return {"site": site, "site_name": SITES[site][0], "count": len(out),
                 "capped": len(items) >= self.s.max_expand, "items": out}
 
-    def submit_many(self, urls: list, kind: str, quality: str) -> list:
+    def submit_many(self, urls: list, kind: str, quality: str, extras=()) -> list:
         results = []
         for u in urls[: self.s.max_bulk]:
             try:
-                job, created = self.submit(u, kind, quality)
+                job, created = self.submit(u, kind, quality, extras)
                 results.append({"url": u, "created": created, "job": self.public(job)})
             except AppError as e:
                 results.append({"url": u, "error": {"code": e.code, "title": e.title, "message": e.message}})
         return results
 
-    def submit(self, url: str, kind: str, quality: str) -> tuple[dict, bool]:
-        canon, site = validate_url(url)
+    def submit(self, url: str, kind: str, quality: str, extras=()) -> tuple[dict, bool]:
+        canon, site = validate_url(url, self.s.allow_any_site)
         quality = quality.lower()
         if quality not in (VIDEO_Q if kind == "video" else AUDIO_Q):
             raise AppError("invalid_url", message="Choose a valid quality for this type.")
-        h = hashlib.sha256(f"{canon}|{kind}|{quality}".encode()).hexdigest()
+        extras = tuple(x for x in EXTRAS if x in set(extras or ()))
+        h = hashlib.sha256((f"{canon}|{kind}|{quality}" + (f"|{','.join(extras)}" if extras else "")).encode()).hexdigest()
         existing = self.repo.find_reusable(h)
         if existing:
             return existing, False
@@ -153,7 +154,8 @@ class JobService:
             raise AppError("disk_full")
         jid, now = uuid.uuid4().hex, time.time()
         self.repo.insert(id=jid, url=url.strip(), canonical_url=canon, site=site, kind=kind, quality=quality,
-                         request_hash=h, state="queued", stage="queued", created_at=now, updated_at=now)
+                         request_hash=h, state="queued", stage="queued", created_at=now, updated_at=now,
+                         extras=",".join(extras) or None)
         self.queue.put_nowait(jid)
         self.emit(jid)
         return self.repo.get(jid), True
@@ -267,14 +269,19 @@ class JobService:
                     self.emit(jid)
 
             path = await asyncio.to_thread(
-                self.engine.download, job["canonical_url"], site, Request(job["kind"], job["quality"]),
+                self.engine.download, job["canonical_url"], site,
+                Request(job["kind"], job["quality"], tuple(x for x in (job.get("extras") or "").split(",") if x)),
                 workdir, on_progress, on_stage, cancelled)
             if cancelled():
                 raise Cancelled()
             filename = safe_filename(pr.title) + path.suffix
             key = f"{jid}/{filename}"
+            stem = Path(filename).stem
             try:
                 size = await asyncio.to_thread(self.storage.put, key, path)
+                for side in sorted(workdir.iterdir()):
+                    if side.is_file() and side != path and side.name.startswith(path.stem + ".") and side.suffix not in PARTIAL_SUFFIXES:
+                        await asyncio.to_thread(self.storage.put, f"{jid}/{stem}{side.name[len(path.stem):]}", side)
             except OSError as e:
                 raise AppError("storage_error", str(e))
             keep = bool((self.repo.get(jid) or {}).get("keep"))  # read again: "save" may have been chosen while it ran
@@ -323,13 +330,15 @@ class JobService:
         curl = None
         if pr.channel_url:
             try:
-                c, s2 = validate_url(pr.channel_url)
+                c, s2 = validate_url(pr.channel_url, self.s.allow_any_site)
                 curl = c if s2 == site else None
             except AppError:
                 pass
         try:
             ch = self.repo.upsert_channel(site, name, curl)
-            if self.repo.upsert_videos(ch["id"], [{"url": canon, "title": pr.title, "duration": pr.duration or None, "thumb_url": pr.thumbnail}]):
+            created = self.repo.upsert_videos(ch["id"], [{"url": canon, "title": pr.title, "duration": pr.duration or None, "thumb_url": pr.thumbnail}])
+            if created:
+                self.repo.videos_mark_auto(ch["id"], [c["id"] for c in created])
                 self.bus.publish("channel", {"id": ch["id"]})
         except Exception:
             log.exception("could not file %s under a channel", canon)
@@ -340,7 +349,8 @@ class JobService:
             if j["site"] not in SITES:
                 continue
             ch = self.repo.upsert_channel(j["site"], j["uploader"])
-            self.repo.upsert_videos(ch["id"], [{"url": j["canonical_url"], "title": j["title"], "duration": j["duration"] or None}])
+            created = self.repo.upsert_videos(ch["id"], [{"url": j["canonical_url"], "title": j["title"], "duration": j["duration"] or None}])
+            self.repo.videos_mark_auto(ch["id"], [c["id"] for c in created])
             src = self.s.thumbs_dir / f"{j['id']}.img"
             if j["has_thumb"] and src.is_file():
                 self._share_thumb(j["canonical_url"], src)
@@ -375,10 +385,14 @@ class JobService:
             folder.mkdir(parents=True, exist_ok=True)
             src = self.storage.path(key)
             with self._export_lock:
-                dest = folder / filename
-                if dest.exists():
-                    dest = folder / f"{dest.stem} [{jid[:6]}]{dest.suffix}"
+                dest, n = folder / filename, 0
+                while dest.exists():
+                    dest = folder / f"{Path(filename).stem} [{jid[:6]}{f'-{n}' if n else ''}]{Path(filename).suffix}"
+                    n += 1
                 shutil.copy2(src, dest)
+                for side in sorted(src.parent.iterdir()):
+                    if side.is_file() and side != src:
+                        shutil.copy2(side, folder / (dest.stem + side.name[len(src.stem):]))
         except Exception:
             log.exception("export of job %s failed", jid)
 

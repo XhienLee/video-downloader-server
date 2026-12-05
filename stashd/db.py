@@ -19,7 +19,7 @@ create table if not exists jobs(
   state text not null, stage text not null default 'queued', attempt integer not null default 0,
   title text, uploader text, duration integer,
   percent real default 0, bytes_done integer, bytes_total integer, speed_bps real, eta_s integer,
-  has_thumb integer not null default 0, keep integer not null default 0,
+  has_thumb integer not null default 0, keep integer not null default 0, extras text,
   error_code text, error_detail text, filename text, file_key text, size_bytes integer,
   created_at real not null, updated_at real not null, finished_at real, expires_at real);
 create index if not exists jobs_hash on jobs(request_hash);
@@ -29,11 +29,13 @@ create index if not exists jobs_canon on jobs(canonical_url);
 create table if not exists channels(
   id text primary key, site text not null, name text not null, name_key text not null, url text,
   avatar_url text, has_avatar integer not null default 0, complete integer not null default 0,
+  follow integer not null default 0, auto_dl integer not null default 0, auto_kind text, auto_quality text,
+  auto_save integer not null default 0, auto_extras text, last_checked real, last_error text,
   created_at real not null, updated_at real not null, unique(site, name_key));
 create table if not exists channel_videos(
   id text primary key, channel_id text not null, url text not null, title text, duration integer,
   upload_date text, views integer, thumb_url text, has_thumb integer not null default 0,
-  position integer not null default 0, added_at real not null, unique(channel_id, url));
+  position integer not null default 0, auto_done integer not null default 0, added_at real not null, unique(channel_id, url));
 create index if not exists cv_channel on channel_videos(channel_id, position);
 create index if not exists cv_url on channel_videos(url);
 
@@ -47,7 +49,13 @@ create index if not exists he_site on health_events(site, id);
 """
 
 # columns added after the first release: (name, definition). Older databases get them on start.
-JOB_COLUMNS = (("has_thumb", "integer not null default 0"), ("keep", "integer not null default 0"))
+COLUMNS = {
+    "jobs": (("has_thumb", "integer not null default 0"), ("keep", "integer not null default 0"), ("extras", "text")),
+    "channels": (("follow", "integer not null default 0"), ("auto_dl", "integer not null default 0"), ("auto_kind", "text"),
+                 ("auto_quality", "text"), ("auto_save", "integer not null default 0"), ("auto_extras", "text"),
+                 ("last_checked", "real"), ("last_error", "text")),
+    "channel_videos": (("auto_done", "integer not null default 0"),),
+}
 ALL = "all"  # the stats row that adds up every platform
 
 
@@ -59,12 +67,13 @@ class Repo:
         self.lock = threading.RLock()
         with self.lock:
             self.c.execute("pragma journal_mode=wal")
-            cols = {r[1] for r in self.c.execute("pragma table_info(jobs)")}
-            if cols:  # database created by an older version: add what is missing before the indexes are made
-                for name, ddl in JOB_COLUMNS:
-                    if name not in cols:
-                        self.c.execute(f"alter table jobs add column {name} {ddl}")
-                self.c.commit()
+            for table, wanted in COLUMNS.items():
+                cols = {r[1] for r in self.c.execute(f"pragma table_info({table})")}
+                if cols:  # database created by an older version: add what is missing before the indexes are made
+                    for name, ddl in wanted:
+                        if name not in cols:
+                            self.c.execute(f"alter table {table} add column {name} {ddl}")
+            self.c.commit()
             self.c.executescript(SCHEMA)
 
     def _run(self, sql: str, args: Iterable = ()) -> sqlite3.Cursor:
@@ -176,6 +185,25 @@ class Repo:
         fields["updated_at"] = time.time()
         sets = ",".join(f"{k}=?" for k in fields)
         self._run(f"update channels set {sets} where id=?", (*fields.values(), cid))
+
+    def channel_set(self, cid: str, **fields) -> None:
+        """Like channel_update, but leaves updated_at alone (it versions the saved profile picture)."""
+        sets = ",".join(f"{k}=?" for k in fields)
+        self._run(f"update channels set {sets} where id=?", (*fields.values(), cid))
+
+    def channels_due(self, before: float) -> list[dict]:
+        return self._all("select * from channels where follow=1 and url is not null and coalesce(last_checked,0)<=? "
+                         "order by coalesce(last_checked,0)", (before,))
+
+    def videos_pending_auto(self, cid: str, limit: int) -> list[dict]:
+        return self._all("select * from channel_videos where channel_id=? and auto_done=0 order by position, added_at desc limit ?",
+                         (cid, limit))
+
+    def videos_mark_auto(self, cid: str, ids: Optional[list[str]] = None) -> None:
+        if ids is None:
+            self._run("update channel_videos set auto_done=1 where channel_id=?", (cid,))
+        elif ids:
+            self._run(f"update channel_videos set auto_done=1 where id in ({','.join('?' * len(ids))})", ids)
 
     def channel_delete(self, cid: str) -> list[str]:
         """Remove the album and its video rows (never the downloads). Returns the video ids for image cleanup."""

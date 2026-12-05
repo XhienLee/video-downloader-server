@@ -5,6 +5,7 @@ import ipaddress
 import shutil
 import socket
 import time
+import zipfile
 import urllib.error
 import urllib.request
 from urllib.parse import urljoin, urlsplit
@@ -33,16 +34,57 @@ class LocalStorage:
         return dest.stat().st_size
 
     def delete(self, key: str) -> None:
+        """Remove the file and its sidecars (subtitles, thumbnail ...), which live in the same folder."""
         p = self.path(key)
         p.unlink(missing_ok=True)
-        try:
-            p.parent.rmdir()
-        except OSError:
-            pass
+        if p.parent != self.root:
+            shutil.rmtree(p.parent, ignore_errors=True)
 
     def usage(self) -> tuple[int, int]:
         used = sum(f.stat().st_size for f in self.root.rglob("*") if f.is_file())
         return used, shutil.disk_usage(self.root).total
+
+
+class _Sink:
+    """A write-only target for ZipFile that hands the bytes back instead of storing them."""
+
+    def __init__(self):
+        self.parts: list[bytes] = []
+
+    def write(self, b) -> int:
+        self.parts.append(bytes(b))
+        return len(b)
+
+    def flush(self) -> None:
+        pass
+
+    def take(self) -> bytes:
+        out, self.parts = b"".join(self.parts), []
+        return out
+
+
+def zip_stream(files: list):
+    """Yield a ZIP built from [(name in the zip, Path)] without writing it to disk. Videos are already
+    compressed, so files are stored as they are, which is fast and needs no extra space."""
+    sink = _Sink()
+    with zipfile.ZipFile(sink, "w", zipfile.ZIP_STORED, allowZip64=True) as z:
+        for name, path in files:
+            try:
+                src = open(path, "rb")
+            except OSError:
+                continue
+            with src:
+                info = zipfile.ZipInfo.from_file(path, name)
+                info.compress_type = zipfile.ZIP_STORED
+                with z.open(info, "w") as dst:
+                    while chunk := src.read(1 << 20):
+                        dst.write(chunk)
+                        if data := sink.take():
+                            yield data
+            if data := sink.take():
+                yield data
+    if data := sink.take():
+        yield data
 
 
 class EventBus:
