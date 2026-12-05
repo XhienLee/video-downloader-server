@@ -278,3 +278,18 @@ def test_system_reports_new_options(c):
     s = c.get(f"{A}/system", headers=H).json()
     assert s["allow_any_site"] is False and isinstance(s["auto_refresh_min"], int)
     assert "other" not in {x["site"] for x in c.get(f"{A}/platforms/health", headers=H).json()}
+
+
+def test_password_protects_the_whole_site(c, monkeypatch):
+    import dataclasses
+    import stashd.main as m
+    assert c.get(f"{A}/jobs").status_code == 200, "no password set: open, as before"
+    monkeypatch.setattr(m, "S", dataclasses.replace(m.S, password="secret"))
+    good = {"Authorization": "Basic " + base64.b64encode(b"me:secret").decode()}
+    for path in ("/", f"{A}/jobs", f"{A}/system", f"{A}/zips/abc"):
+        assert c.get(path).status_code == 401, path
+    r = c.get(f"{A}/jobs")
+    assert r.headers["www-authenticate"].startswith("Basic")
+    assert c.get(f"{A}/jobs", headers=good).status_code == 200 and c.get("/", headers=good).status_code == 200
+    assert c.get("/healthz").status_code == 200, "the Docker health check stays open"
+    assert c.post(f"{A}/jobs", json={"url": "https://www.youtube.com/watch?v=abc"}).status_code == 401

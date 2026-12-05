@@ -140,6 +140,45 @@ def test_follow_and_auto_download():
     asyncio.run(_follow())
 
 
+async def _pressure_and_restart():
+    d = Path(tempfile.mkdtemp())
+    url = "https://www.youtube.com/@somechannel"
+    fresh = [{"url": f"https://www.youtube.com/watch?v=demo8{i}", "title": f"Fresh {i}", "duration": 60} for i in range(2)]
+
+    def patch(service):
+        orig = service.engine.list_channel
+        service.engine.list_channel = lambda u, s, n: {**orig(u, s, n), "items": fresh + orig(u, s, n)["items"]}
+
+    s, repo, jobs, ch = make(d, max_active_jobs=0)
+    await jobs.start()
+    cid = (await ch.add(url))["id"]
+    ch.set_follow(cid, True, True, "video", "480p", False, ("meta",))
+    patch(ch)
+    await ch.auto_check(cid)
+    assert [v for v in ch.detail(cid)["videos"] if v["job_id"]] == [], "a full queue queues nothing"
+    assert len(repo.videos_pending_auto(cid, 99)) == 2, "and the videos wait for the next check instead of being lost"
+    await jobs.stop()
+
+    s2, repo2, jobs2, ch2 = make(d)
+    await jobs2.start()
+    f = ch2.detail(cid)["follow"]
+    assert f["on"] and f["auto_download"] and f["quality"] == "480p" and f["extras"] == ["meta"], "follow settings survive a restart"
+    patch(ch2)
+    await ch2.auto_check(cid)
+    queued = [v for v in ch2.detail(cid)["videos"] if v["job_id"]]
+    assert len(queued) == 2
+    for v in queued:
+        j = await wait(repo2, v["job_id"], {"done"})
+        assert j["extras"] == "meta" and j["quality"] == "480p"
+    await ch2.auto_check(cid)
+    assert len([v for v in ch2.detail(cid)["videos"] if v["job_id"]]) == 2, "never queued twice"
+    await jobs2.stop()
+
+
+def test_auto_download_waits_out_a_full_queue_and_survives_restart():
+    asyncio.run(_pressure_and_restart())
+
+
 async def _auto_error():
     d = Path(tempfile.mkdtemp())
     s, repo, jobs, ch = make(d)
@@ -167,7 +206,7 @@ def test_any_site_mode(monkeypatch=None):
         calls.append(host)
         return {"videos.example.org": ["93.184.216.34"], "mixed.example.org": ["93.184.216.34", "10.0.0.5"],
                 "v6.example.org": ["2606:2800:220:1:248:1893:25c8:1946"], "lan.example.org": ["192.168.1.20"],
-                "loop.example.org": ["127.0.0.1"], "meta.example.org": ["169.254.169.254"], "v6loop.example.org": ["::1"]}.get(host) or (_ for _ in ()).throw(OSError("no such host"))
+                "loop.example.org": ["127.0.0.1"], "meta.example.org": ["169.254.169.254"], "v6loop.example.org": ["::1"]}.get(host.removeprefix("www.")) or (_ for _ in ()).throw(OSError("no such host"))
     real, security._resolve = security._resolve, fake
     security._resolved.clear()
     try:
@@ -176,7 +215,7 @@ def test_any_site_mode(monkeypatch=None):
         assert validate_url("https://v6.example.org/x", True)[1] == "other"
         assert validate_url("https://www.youtube.com/watch?v=abc", True)[1] == "youtube", "named sites keep their own handling"
         n = len(calls)
-        validate_url("https://videos.example.org/watch/def", True)
+        validate_url("https://www.videos.example.org/watch/def", True)
         assert len(calls) == n, "lookups are cached"
 
         for bad in ("https://videos.example.org/watch/abc", ):
@@ -270,7 +309,7 @@ insert into channel_videos(id,channel_id,url,title,added_at) values('v1','c1','h
 
 if __name__ == "__main__":
     for f in (test_extras_and_zip, test_zip_survives_a_file_that_vanished, test_follow_and_auto_download,
-              test_failed_check_is_noted_not_raised, test_any_site_mode, test_other_sites_work_end_to_end,
+              test_failed_check_is_noted_not_raised, test_auto_download_waits_out_a_full_queue_and_survives_restart, test_any_site_mode, test_other_sites_work_end_to_end,
               test_parallel_saves_with_the_same_title_never_overwrite, test_old_channel_tables_get_the_new_columns):
         f()
     print("ok")

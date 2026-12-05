@@ -18,6 +18,7 @@ from .config import settings as S
 from .db import Repo
 from .engine import make_engine
 from .errors import AppError
+from .gate import PasswordGate
 from .infra import EventBus, Health, LocalStorage, cookie_days_left, image_mime, zip_stream
 from .jobs import JobService
 from .security import SITES, RateLimiter
@@ -56,12 +57,18 @@ async def app_error(_: Request, e: AppError):
     return JSONResponse(body, status_code=STATUS.get(e.code, 422))
 
 
+def client_ip(host: Optional[str], forwarded: Optional[str]) -> str:
+    if S.trust_proxy and forwarded:
+        return forwarded.split(",")[-1].strip()  # last hop = the one our proxy appended
+    return host or "unknown"
+
+
 def throttle(request: Request):
-    ip = request.client.host if request.client else "unknown"
-    if S.trust_proxy and request.headers.get("x-forwarded-for"):
-        ip = request.headers["x-forwarded-for"].split(",")[-1].strip()  # last hop = the one our proxy appended
-    if not limiter.allow(ip):
+    if not limiter.allow(client_ip(request.client.host if request.client else None, request.headers.get("x-forwarded-for"))):
         raise AppError("rate_limited", message="Too many requests from this address. Wait a minute and try again.")
+
+
+app.add_middleware(PasswordGate, password=lambda: S.password, client_ip=client_ip)
 
 
 def not_found():
