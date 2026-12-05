@@ -3,15 +3,18 @@ download. Listing is read-only (no downloads); picking videos goes through the n
 de-duplication, pacing and the circuit breaker all apply."""
 import asyncio
 import logging
+import secrets
 import time
+from pathlib import Path
 from typing import Optional
 
 from .config import Settings
 from .db import ACTIVE, Repo
 from .errors import AppError, classify
+from .engine import EXTRAS
 from .infra import EventBus, fetch_thumbnail
-from .jobs import JobService
-from .security import SITES, validate_url
+from .jobs import AUDIO_Q, VIDEO_Q, JobService
+from .security import SITES, safe_filename, validate_url
 
 log = logging.getLogger("stashd.channels")
 
@@ -21,6 +24,86 @@ class ChannelService:
         self.s, self.repo, self.engine, self.jobs, self.bus = s, repo, engine, jobs, bus
         self.bg: set[asyncio.Task] = set()
         self.img_sem = asyncio.Semaphore(4)
+        self.tasks: list[asyncio.Task] = []
+        self.zips: dict[str, tuple[float, str, list]] = {}
+
+    def start(self):
+        self.tasks = [asyncio.create_task(self._auto_loop())]
+
+    async def stop(self):
+        for t in self.tasks:
+            t.cancel()
+        await asyncio.gather(*self.tasks, return_exceptions=True)
+
+    async def _auto_loop(self):
+        while True:
+            await asyncio.sleep(60)
+            if self.s.auto_refresh_min <= 0:
+                continue
+            try:
+                for ch in self.repo.channels_due(time.time() - self.s.auto_refresh_min * 60):
+                    await self.auto_check(ch["id"])
+                    await asyncio.sleep(5)
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                log.exception("automatic channel check failed")
+
+    async def auto_check(self, cid: str) -> None:
+        """One scheduled look at a followed channel. A failure is kept as a short note on the channel, never raised."""
+        ch = self.repo.channel_get(cid)
+        if not ch or not ch["follow"]:
+            return
+        try:
+            await self.refresh(cid)
+        except AppError as e:
+            self.repo.channel_set(cid, last_checked=time.time(), last_error=e.title)
+        except Exception:
+            log.exception("automatic check of channel %s failed", cid)
+            self.repo.channel_set(cid, last_checked=time.time(), last_error="Something went wrong")
+
+    async def _auto_queue(self, cid: str) -> int:
+        """Queue the videos that appeared since following started, in the options chosen for the channel."""
+        ch = self.repo.channel_get(cid)
+        if not ch or not (ch["follow"] and ch["auto_dl"]):
+            return 0
+        kind, quality = ch["auto_kind"] or "video", ch["auto_quality"] or "720p"
+        extras = tuple(x for x in (ch["auto_extras"] or "").split(",") if x)
+        handled, queued = [], 0
+        for v in self.repo.videos_pending_auto(cid, self.s.auto_download_max):
+            try:
+                job, created = self.jobs.submit(v["url"], kind, quality, extras)
+            except AppError as e:
+                if e.code in ("queue_full", "disk_full"):
+                    break
+                handled.append(v["id"])
+                continue
+            handled.append(v["id"])
+            queued += created
+            if ch["auto_save"]:
+                await asyncio.to_thread(self.jobs.keep_job, job["id"])
+        self.repo.videos_mark_auto(cid, handled)
+        return queued
+
+    def set_follow(self, cid: str, on: bool, auto_download: bool = False, kind: str = "video", quality: str = "720p",
+                   save: bool = False, extras=()) -> Optional[dict]:
+        ch = self.repo.channel_get(cid)
+        if not ch:
+            return None
+        if on and not ch["url"]:
+            raise AppError("invalid_url", message="This channel was made from a downloaded video and has no channel link yet. Use Add channel with its link first.")
+        if quality.lower() not in (VIDEO_Q if kind == "video" else AUDIO_Q):
+            raise AppError("invalid_url", message="Choose a valid quality for this type.")
+        auto = bool(on and auto_download)
+        if auto and not ch["auto_dl"]:
+            self.repo.videos_mark_auto(cid)
+        fields = dict(follow=int(bool(on)), auto_dl=int(auto), auto_kind=kind, auto_quality=quality.lower(), auto_save=int(bool(save)),
+                      auto_extras=",".join(x for x in EXTRAS if x in set(extras or ())) or None)
+        if on and not ch["follow"]:
+            fields.update(last_checked=time.time(), last_error=None)
+        self.repo.channel_set(cid, **fields)
+        self.bus.publish("channel", {"id": cid})
+        return self.detail(cid)
 
     async def _list(self, canon: str, site: str, limit: int) -> dict:
         if self.jobs.health.is_open(site):
@@ -34,7 +117,7 @@ class ChannelService:
         items, seen = [], set()
         for it in meta["items"]:
             try:
-                c, s = validate_url(it["url"])
+                c, s = validate_url(it["url"], self.s.allow_any_site)
             except AppError:
                 continue
             if s == site and c not in seen:
@@ -45,11 +128,12 @@ class ChannelService:
         return {"name": meta.get("name") or "", "avatar": meta.get("avatar"), "items": items}
 
     async def add(self, url: str) -> dict:
-        canon, site = validate_url(url)
+        canon, site = validate_url(url, self.s.allow_any_site)
         meta = await self._list(canon, site, self.s.max_expand)
         ch = self.repo.upsert_channel(site, meta["name"], canon, meta["avatar"])
         created = self.repo.upsert_videos(ch["id"], meta["items"], reposition=True)
         self._fetch_images(ch, created, meta["items"])
+        await self._auto_queue(ch["id"])
         self.bus.publish("channel", {"id": ch["id"]})
         return self.detail(ch["id"])
 
@@ -63,9 +147,14 @@ class ChannelService:
         limit = min(self.s.max_channel_videos, have + self.s.max_expand) if more else max(self.s.max_expand, 1)
         meta = await self._list(ch["url"], ch["site"], limit)
         created = self.repo.upsert_videos(cid, meta["items"], reposition=True)
+        if more:
+            self.repo.videos_mark_auto(cid, [c["id"] for c in created])
         # "Load more" that finds nothing new means the channel is fully listed
         self.repo.channel_update(cid, complete=1 if (more and not created) else (0 if created else ch["complete"]))
+        self.repo.channel_set(cid, last_checked=time.time(), last_error=None)
         self._fetch_images(self.repo.channel_get(cid), created, meta["items"], meta["avatar"])
+        if not more:
+            await self._auto_queue(cid)
         self.bus.publish("channel", {"id": cid})
         return self.detail(cid)
 
@@ -108,7 +197,7 @@ class ChannelService:
     def list_view(self) -> list:
         return [{"id": c["id"], "name": c["name"], "site": c["site"], "site_name": SITES[c["site"]][0],
                  "video_count": c["video_count"], "downloaded": c["downloaded"], "has_avatar": bool(c["has_avatar"]),
-                 "updated_at": c["updated_at"]} for c in self.repo.channels_list()]
+                 "following": bool(c["follow"]), "updated_at": c["updated_at"]} for c in self.repo.channels_list()]
 
     def detail(self, cid: str) -> Optional[dict]:
         ch = self.repo.channel_get(cid)
@@ -130,10 +219,14 @@ class ChannelService:
         return {"id": ch["id"], "name": ch["name"], "site": ch["site"], "site_name": SITES[ch["site"]][0], "url": ch["url"],
                 "has_avatar": bool(ch["has_avatar"]), "updated_at": ch["updated_at"],
                 "can_refresh": bool(ch["url"]),
+                "follow": {"on": bool(ch["follow"]), "auto_download": bool(ch["auto_dl"]), "kind": ch["auto_kind"] or "video",
+                           "quality": ch["auto_quality"] or "720p", "save": bool(ch["auto_save"]),
+                           "extras": [x for x in (ch["auto_extras"] or "").split(",") if x],
+                           "last_checked": ch["last_checked"], "last_error": ch["last_error"], "interval_min": self.s.auto_refresh_min},
                 "can_more": bool(ch["url"]) and not ch["complete"] and self.s.max_expand <= n < self.s.max_channel_videos,
                 "videos": videos}
 
-    async def download(self, cid: str, video_ids: Optional[list], kind: str, quality: str, save: bool) -> Optional[dict]:
+    async def download(self, cid: str, video_ids: Optional[list], kind: str, quality: str, save: bool, extras=()) -> Optional[dict]:
         if not self.repo.channel_get(cid):
             return None
         vids = self.repo.channel_videos(cid)
@@ -146,7 +239,7 @@ class ChannelService:
         first_error = None
         for v in vids:
             try:
-                job, created = self.jobs.submit(v["url"], kind, quality)
+                job, created = self.jobs.submit(v["url"], kind, quality, extras)
             except AppError as e:
                 failed += 1
                 first_error = first_error or e
@@ -175,6 +268,40 @@ class ChannelService:
                 for j in self.repo.jobs_for_url(v["url"]):
                     n += self.jobs.remove(j["id"])
         return n
+
+    def make_zip(self, cid: str, video_ids: Optional[list]) -> Optional[dict]:
+        """Plan a ZIP of the downloaded videos (and their subtitles, thumbnails ...). Returns a one-time link token."""
+        ch = self.repo.channel_get(cid)
+        if not ch:
+            return None
+        vids = self.repo.channel_videos(cid)
+        if video_ids is not None:
+            want = set(video_ids)
+            vids = [v for v in vids if v["id"] in want]
+        files, used, count = [], set(), 0
+        for v in vids:
+            for j in reversed(self.repo.jobs_for_url(v["url"])):
+                p = self.jobs.storage.path(j["file_key"]) if j["state"] == "done" and j["file_key"] else None
+                if p and p.is_file():
+                    break
+            else:
+                continue
+            stem = p.stem if p.stem.casefold() not in used else f"{p.stem} [{j['id'][:6]}]"
+            used.add(stem.casefold())
+            count += 1
+            files.append((stem + p.suffix, p))
+            files += [(stem + f.name[len(p.stem):], f) for f in sorted(p.parent.iterdir()) if f.is_file() and f != p]
+        if not files:
+            raise AppError("nothing_to_zip")
+        now = time.time()
+        self.zips = {k: z for k, z in self.zips.items() if z[0] > now}
+        token = secrets.token_urlsafe(18)
+        self.zips[token] = (now + 600, safe_filename(ch["name"]) + ".zip", files)
+        return {"url": f"/api/v1/zips/{token}", "files": len(files), "videos": count}
+
+    def zip_for(self, token: str) -> Optional[tuple[str, list]]:
+        z = self.zips.get(token)
+        return (z[1], z[2]) if z and z[0] > time.time() else None
 
     def delete(self, cid: str) -> bool:
         if not self.repo.channel_get(cid):

@@ -18,6 +18,7 @@ ERRORS = {
     "disk_full": ("Server is full", "There is not enough free disk space right now. Try again later.", False),
     "queue_full": ("Queue is full", "Too many downloads are waiting. Try again in a few minutes.", False),
     "platform_degraded": ("Platform paused", "Too many recent failures on this platform. Try again in a few minutes.", False),
+    "nothing_to_zip": ("Nothing to zip", "None of these videos has a downloaded file yet. Download them first.", False),
     "unknown": ("Something went wrong", "An unexpected error occurred. Check the server log.", True),
 }
 
