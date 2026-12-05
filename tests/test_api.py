@@ -8,6 +8,8 @@ os.environ.update(STASHD_DATA=tempfile.mkdtemp(), STASHD_ENGINE="demo",
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import base64
+import io
+import zipfile
 import pytest
 from fastapi.testclient import TestClient
 from stashd.main import app, repo, S
@@ -234,3 +236,45 @@ def test_stats_api(c):
     z = c.get(f"{A}/system", headers=H).json()["totals"]
     assert z["done"] == 0 and z["bytes"] == 0 and z["peak_bps"] == 0
     assert c.get(f"{A}/platforms/health", headers=H).json()[0]["detail"]
+
+
+def test_follow_extras_and_zip_api(c):
+    ch = c.post(f"{A}/channels", json={"url": "https://www.instagram.com/studio.notes/channel/"}, headers=H).json()
+    cid, ids = ch["id"], [v["id"] for v in ch["videos"][:2]]
+    assert ch["follow"]["on"] is False
+
+    r = c.post(f"{A}/channels/{cid}/follow", json={"follow": True, "auto_download": True, "kind": "audio", "quality": "mp3", "extras": ["description"]}, headers=H)
+    f = r.json()["follow"]
+    assert r.status_code == 200 and f["on"] and f["auto_download"] and f["kind"] == "audio" and f["extras"] == ["description"]
+    assert any(x["id"] == cid and x["following"] for x in c.get(f"{A}/channels", headers=H).json())
+    assert c.post(f"{A}/channels/{cid}/follow", json={"follow": True, "quality": "999p"}, headers=H).status_code == 400
+    assert c.post(f"{A}/channels/{cid}/follow", json={"follow": True, "extras": ["nope"]}, headers=H).status_code == 422
+    assert c.post(f"{A}/channels/nope/follow", json={"follow": False}, headers=H).status_code == 404
+    c.post(f"{A}/channels/{cid}/follow", json={"follow": False}, headers=H)
+
+    assert c.post(f"{A}/channels/{cid}/zip", json={"video_ids": ids}, headers=H).json()["error"]["code"] == "nothing_to_zip"
+    r = c.post(f"{A}/channels/{cid}/download", json={"video_ids": ids, "kind": "video", "quality": "480p", "extras": ["subs", "description"]}, headers=H)
+    assert r.status_code == 200 and r.json()["queued"] == 2
+    for v in c.get(f"{A}/channels/{cid}", headers=H).json()["videos"]:
+        if v["id"] in ids:
+            wait_state(c, v["job_id"], {"done"})
+    job = [j for j in c.get(f"{A}/jobs", headers=H).json() if j["extras"]][0]
+    assert job["extras"] == ["subs", "description"]
+
+    z = c.post(f"{A}/channels/{cid}/zip", json={"video_ids": ids}, headers=H).json()
+    assert z["videos"] == 2 and z["files"] == 6
+    got = c.get(z["url"])
+    assert got.status_code == 200 and got.headers["content-type"] == "application/zip" and "attachment" in got.headers["content-disposition"]
+    zf = zipfile.ZipFile(io.BytesIO(got.content))
+    assert zf.testzip() is None and sum(n.endswith(".en.srt") for n in zf.namelist()) == 2
+    assert c.get(f"{A}/zips/not-a-token").status_code == 404
+
+    one = c.get(f"{A}/jobs/{job['id']}/zip")
+    assert one.status_code == 200 and len(zipfile.ZipFile(io.BytesIO(one.content)).namelist()) == 3
+    assert c.get(f"{A}/jobs/nope/zip").status_code == 404
+
+
+def test_system_reports_new_options(c):
+    s = c.get(f"{A}/system", headers=H).json()
+    assert s["allow_any_site"] is False and isinstance(s["auto_refresh_min"], int)
+    assert "other" not in {x["site"] for x in c.get(f"{A}/platforms/health", headers=H).json()}

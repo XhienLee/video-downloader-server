@@ -154,13 +154,23 @@ dt{color:var(--ink2)}dd{margin:0;text-align:right}
 .ab-l{flex:1 1 7rem;font-size:.92rem}
 .ab-opts{display:flex;gap:1rem;flex-wrap:wrap}
 .ab-btns{display:flex;gap:.5rem;flex-wrap:wrap}
+.xtra{position:relative;display:inline-block}
+.xtra summary{list-style:none;cursor:pointer;border:1px solid var(--line);border-radius:8px;padding:.5rem .85rem;background:var(--surface);user-select:none}
+.xtra summary::-webkit-details-marker{display:none}
+.xtra[open] summary{border-color:var(--accent)}
+.xmenu{position:absolute;z-index:20;bottom:calc(100% + .4rem);left:0;min-width:13.5rem;display:grid;gap:.1rem;padding:.4rem;background:var(--surface);border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 30px rgba(0,0,0,.18)}
+.xmenu label{display:flex;gap:.55rem;align-items:center;padding:.4rem .5rem;border-radius:6px;cursor:pointer}
+.xmenu label:hover{background:var(--accent-soft)}
+.follow{display:grid;gap:.45rem;padding:.8rem 1rem;margin-bottom:1rem}
+.follow label{display:flex;gap:.55rem;align-items:center;flex-wrap:wrap}
+.follow p{margin:0}
 .okmsg{margin:.75rem 0;padding:.7rem .9rem;border-radius:8px;background:var(--accent-soft);font-size:.92rem}
 #chmsg .err{margin:.75rem 0}
 .linkbtn{border:0;background:none;padding:0;color:var(--ink2);text-decoration:underline;cursor:pointer;font-size:.8rem}
 .linkbtn:hover{color:var(--ink)}
 .abar{padding:.65rem .85rem;gap:.55rem 1rem;align-items:center}
 .abar .btn{padding:.5rem .8rem;font-size:.88rem}
-.abar .seg button{padding:.35rem .65rem;font-size:.88rem}
+.abar .seg button,.abar .xtra summary{padding:.35rem .65rem;font-size:.88rem}
 .ab-opts{gap:.5rem 1rem}
 .ab-opts>div{display:flex;align-items:center;gap:.4rem}
 .ab-opts .lbl{margin:0}
@@ -235,6 +245,7 @@ dt{color:var(--ink2)}dd{margin:0;text-align:right}
               <button class="btn sm danger" id="chdel" type="button" title="Removes the channel from your library. Downloaded files are kept.">Remove channel</button>
             </div>
           </div>
+          <section class="panel follow" id="follow" aria-label="Follow this channel" hidden></section>
           <div class="tools">
             <input id="vq" type="search" autocomplete="off" aria-label="Search titles" placeholder="Search titles">
             <select id="vsort" aria-label="Sort videos">
@@ -255,6 +266,7 @@ dt{color:var(--ink2)}dd{margin:0;text-align:right}
               <button class="btn primary" id="bt-dl" type="button">Download selected</button>
               <button class="btn" id="bt-all" type="button" title="Add every video in this channel to the queue">Download all</button>
               <button class="btn" id="bt-save" type="button" title="Download the selected videos and keep a permanent copy in the saved folder">Download and save</button>
+              <button class="btn" id="bt-zip" type="button" title="Download the downloaded videos as one ZIP file, with their extras. Uses the selected videos, or all downloaded ones if none are selected.">Download ZIP</button>
               <button class="btn danger" id="bt-rm" type="button" title="Delete the downloaded files of the selected videos">Remove selected</button>
             </div>
           </div>
@@ -284,6 +296,19 @@ const STAGE_IDX={queued:0,extracting:1,downloading:2,processing:3,done:4};
 const ACTIVE=["queued","extracting","downloading","processing"];
 const SITE_BY=[["youtube.com|youtu.be","YouTube"],["tiktok.com","TikTok"],["instagram.com","Instagram"],["facebook.com|fb.watch","Facebook"]];
 let mode="video",qual="1080p",cur=null,bulk=null,jobs=new Map();
+const XL={subs:"Subtitles",description:"Description",thumb:"Thumbnail",meta:"Info file (JSON)"};
+const extras=new Set();try{JSON.parse(localStorage.getItem("stashd-extras")||"[]").forEach(x=>XL[x]&&extras.add(x))}catch{}
+const xLabel=()=>extras.size?`${extras.size} selected`:"None";
+const xNames=l=>(l||[]).filter(x=>XL[x]).map(x=>XL[x].toLowerCase()).join(", ");
+function xHtml(){
+  return `<div><span class="lbl">Extras</span><details class="xtra"><summary>${xLabel()}</summary><div class="xmenu" title="Saved next to the video: in the saved folder and in a ZIP">${
+    Object.entries(XL).map(([k,n])=>`<label><input type="checkbox" data-x="${k}"${extras.has(k)?" checked":""}> ${n}</label>`).join("")}</div></details></div>`}
+function syncExtras(){
+  try{localStorage.setItem("stashd-extras",JSON.stringify([...extras]))}catch{}
+  document.querySelectorAll("[data-x]").forEach(i=>{i.checked=extras.has(i.dataset.x)});
+  document.querySelectorAll(".xtra summary").forEach(s=>{s.textContent=xLabel()});
+}
+const ago=t=>{const s=Math.max(0,Date.now()/1000-t);return s<90?"just now":s<5400?Math.round(s/60)+" min ago":s<129600?Math.round(s/3600)+" h ago":Math.round(s/86400)+" days ago"};
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const q_label=q=>/^\d/.test(q)?q:q.toUpperCase();
@@ -334,7 +359,7 @@ function renderPreview(){
   const est=cur.est_bytes?.[qual];
   const th=cur.thumbnail&&/^https:/.test(cur.thumbnail)?`<img class="pth" src="${esc(cur.thumbnail)}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">`:"";
   pv.innerHTML=`<div class="pv-head">${th}<div><h3>${esc(cur.title)}</h3><p class="meta">${esc(cur.site_name)}${cur.uploader?" · "+esc(cur.uploader):""}${cur.duration?" · "+dur(cur.duration):""}</p></div></div>
-  <div class="opts">${seg("Type","l1",["video","audio"],mode,"mode")}${seg("Quality","l2",opts,qual,"q")}
+  <div class="opts">${seg("Type","l1",["video","audio"],mode,"mode")}${seg("Quality","l2",opts,qual,"q")}${xHtml()}
     <button class="btn primary" id="go">Download${est?" · about "+mb(est):""}</button></div>`;
 }
 function renderBulk(){
@@ -343,21 +368,21 @@ function renderBulk(){
   if(!opts.includes(qual))qual=opts[0];
   const c={};bulk.forEach(u=>{const n=siteOf(u);c[n]=(c[n]||0)+1});
   pv.innerHTML=`<div><h3>${bulk.length} links</h3><p class="meta">${Object.entries(c).map(([n,k])=>esc(n)+" "+k).join(" · ")}. Each one is checked when its turn comes.</p></div>
-  <div class="opts">${seg("Type","l1",["video","audio"],mode,"mode")}${seg("Quality","l2",opts,qual,"q")}
+  <div class="opts">${seg("Type","l1",["video","audio"],mode,"mode")}${seg("Quality","l2",opts,qual,"q")}${xHtml()}
     <button class="btn primary" id="goall">Add all ${bulk.length}</button></div>`;
 }
 function clearForm(sent){if($("#url").value!==sent)return;  // the user already pasted something new
   $("#url").value="";grow();cur=null;bulk=null;$("#preview").hidden=true;showErr(null)}
 async function addJob(){
   const b=$("#go"),sent=$("#url").value;b.disabled=true;
-  try{const j=await api("/jobs",{method:"POST",body:JSON.stringify({url:cur.url,kind:mode,quality:qual})});
+  try{const j=await api("/jobs",{method:"POST",body:JSON.stringify({url:cur.url,kind:mode,quality:qual,extras:[...extras]})});
     jobs.set(j.id,j);render();clearForm(sent)}
   catch(e){showErr(e);b.disabled=false}
 }
 async function addAll(){
   const b=$("#goall"),sent=$("#url").value;b.disabled=true;
   try{
-    const r=await api("/jobs/bulk",{method:"POST",body:JSON.stringify({urls:bulk,kind:mode,quality:qual})});
+    const r=await api("/jobs/bulk",{method:"POST",body:JSON.stringify({urls:bulk,kind:mode,quality:qual,extras:[...extras]})});
     r.results.forEach(x=>x.job&&jobs.set(x.job.id,x.job));render();
     const bad=r.results.filter(x=>x.error);
     if(!bad.length){clearForm(sent);return}
@@ -396,13 +421,13 @@ function jobHtml(j){
   else if(j.state==="cancelled")stat=`<span>Cancelled</span>`;
   else if(j.state==="downloading")stat=`<span>${Math.round(j.percent)}% · ${mb(j.bytes)} of ${mb(j.total)}</span><span>${j.speed_bps?(j.speed_bps/1e6).toFixed(1)+" MB/s":""}</span>`;
   else stat=`<span>${STAGES[STAGE_IDX[j.state]]}…${j.attempt>1?" (attempt "+j.attempt+")":""}</span>`;
-  const btns=j.state==="done"?`<a class="btn sm" href="${API}/jobs/${j.id}/file" download>Save file</a><button class="btn sm" data-del="${j.id}">Remove</button>`
+  const btns=j.state==="done"?`<a class="btn sm" href="${API}/jobs/${j.id}/file" download>Save file</a>${xNames(j.extras)?`<a class="btn sm" href="${API}/jobs/${j.id}/zip" download>Save all (ZIP)</a>`:""}<button class="btn sm" data-del="${j.id}">Remove</button>`
     :["failed","cancelled","expired"].includes(j.state)?`<button class="btn sm" data-retry="${j.id}">Retry</button><button class="btn sm" data-del="${j.id}">Remove</button>`
     :`<button class="btn sm" data-cancel="${j.id}">Cancel</button>`;
   const e=j.error;
   const th=j.thumb?`<img class="jth" src="${API}/jobs/${j.id}/thumb" alt="" loading="lazy" onerror="this.remove()">`:"";
   return `<li class="job ${failed?"failed":""}"><div class="row1"><div class="jl">${th}<div><div class="t">${esc(j.title||"Fetching details…")}</div>
-    <div class="s">${esc(j.site_name)} · ${esc(q_label(j.quality))}</div></div></div><div class="acts">${btns}</div></div>
+    <div class="s">${esc(j.site_name)} · ${esc(q_label(j.quality))}${xNames(j.extras)?" + "+esc(xNames(j.extras)):""}</div></div></div><div class="acts">${btns}</div></div>
     <div class="rail" aria-hidden="true">${rail}</div><div class="names" aria-hidden="true">${names}</div>
     <div class="stat">${stat}</div>${e?`<div class="fail"><strong>${esc(e.title)}.</strong> ${esc(e.message)}</div>`:""}</li>`;
 }
@@ -428,7 +453,7 @@ async function loadChannels(){
     const l=await api("/channels");chans=l;
     $("#n-ch").textContent=l.length?String(l.length):"";
     $("#chcount").textContent=l.length?`${l.length} channel${l.length>1?"s":""}`:"";
-    $("#cgrid").innerHTML=l.length?l.map(c=>`<button class="cc" data-open="${c.id}">${avHtml(c)}<span class="cn">${esc(c.name)}</span><span class="cm">${esc(c.site_name)} · ${c.video_count} video${c.video_count===1?"":"s"}${c.downloaded?" · "+c.downloaded+" downloaded":""}</span></button>`).join("")
+    $("#cgrid").innerHTML=l.length?l.map(c=>`<button class="cc" data-open="${c.id}">${avHtml(c)}<span class="cn">${esc(c.name)}</span><span class="cm">${esc(c.site_name)} · ${c.video_count} video${c.video_count===1?"":"s"}${c.downloaded?" · "+c.downloaded+" downloaded":""}${c.following?" · following":""}</span></button>`).join("")
       :`<p class="empty"><strong>No channels yet.</strong>Paste a channel link above, or download any video and its channel appears here.</p>`;
   }catch{}
 }
@@ -441,7 +466,7 @@ function paintChannel(){
   const d=chData;if(!d)return;
   $("#chavw").innerHTML=avHtml(d,true);$("#chname").textContent=d.name;
   $("#chrefresh").hidden=!d.can_refresh;$("#chmore").hidden=!d.can_more;
-  renderGrid();paintOpts();paintBar();
+  renderGrid();paintOpts();paintFollow();paintBar();
 }
 function paintMeta(){const d=chData,n=d.videos.length,k=d.videos.filter(v=>v.state==="done").length;
   $("#chmeta").textContent=`${d.site_name} · ${n} video${n===1?"":"s"} · ${k} downloaded`}
@@ -478,7 +503,7 @@ function patchGrid(){
 function paintOpts(){
   const opts=chMode==="video"?["1080p","720p","480p"]:["mp3","m4a"];
   if(!opts.includes(chQual))chQual=opts[0];
-  $("#abopts").innerHTML=seg("Type","cl1",["video","audio"],chMode,"cmode")+seg("Quality","cl2",opts,chQual,"cq");
+  $("#abopts").innerHTML=seg("Type","cl1",["video","audio"],chMode,"cmode")+seg("Quality","cl2",opts,chQual,"cq")+xHtml();
 }
 function paintBar(){
   const n=sel.size,total=chData?chData.videos.length:0;
@@ -486,6 +511,8 @@ function paintBar(){
   $("#bt-dl").textContent=n?`Download ${n} selected`:"Download selected";
   $("#bt-dl").disabled=$("#bt-save").disabled=$("#bt-rm").disabled=chBusy||!n;
   $("#bt-all").disabled=chBusy||!total;
+  $("#bt-zip").disabled=chBusy||!chData||!chData.videos.some(v=>v.state==="done");
+  $("#bt-zip").textContent=n?`ZIP of ${n} selected`:"ZIP of all downloaded";
 }
 function msg(t,bad){$("#chmsg").innerHTML=t?`<p class="${bad?"err":"okmsg"}">${esc(t)}</p>`:""}
 const plural=(n,w)=>n+" "+w+(n===1?"":"s");
@@ -495,7 +522,7 @@ async function pick(all,save){
   if(all&&count>25&&!confirm(`Add all ${count} videos to the download queue?`))return;
   chBusy=true;paintBar();msg("");
   try{
-    const r=await api(`/channels/${chId}/download`,{method:"POST",body:JSON.stringify({video_ids:all?null:[...sel],kind:chMode,quality:chQual,save})});
+    const r=await api(`/channels/${chId}/download`,{method:"POST",body:JSON.stringify({video_ids:all?null:[...sel],kind:chMode,quality:chQual,save,extras:[...extras]})});
     const p=[];
     if(r.queued)p.push("Queued "+plural(r.queued,"video"));
     if(r.existing)p.push(plural(r.existing,"video")+" already queued or downloaded");
@@ -517,6 +544,39 @@ async function removeSel(){
   catch(e){msg(e.title+". "+e.message,true)}
   finally{chBusy=false;paintBar()}
 }
+function paintFollow(){
+  const d=chData,f=d&&d.follow,el=$("#follow");
+  if(!f||!d.can_refresh){el.hidden=true;return}
+  el.hidden=false;
+  const m=f.interval_min,every=m%60===0&&m>=60?plural(m/60,"hour"):plural(m,"minute");
+  const opt=`${f.kind==="video"?"Video":"Audio"} ${q_label(f.quality)}${xNames(f.extras)?" + "+xNames(f.extras):""}${f.save?", saved copy":""}`;
+  const fo=f.on?"":" disabled";
+  el.innerHTML=`<label><input type="checkbox" id="fo-on"${f.on?" checked":""}> <strong>Follow this channel</strong> <span class="meta">${m>0?"Checks for new videos every "+every+".":"Automatic checking is off on this server. Refresh still works."}</span></label>
+    <label><input type="checkbox" id="fo-dl"${f.auto_download?" checked":""}${fo}> Download new videos automatically <span class="meta">Only videos that appear after you turn this on.</span></label>
+    <label><input type="checkbox" id="fo-save"${f.save?" checked":""}${fo}> Keep a saved copy of automatic downloads</label>
+    <p class="meta">${f.auto_download?"Automatic downloads use: "+esc(opt)+". ":""}${f.last_checked?"Last checked "+ago(f.last_checked)+". ":""}${f.last_error?"Last check failed: "+esc(f.last_error)+". ":""}${f.on&&f.auto_download?'<button class="btn sm" id="fo-use" type="button">Use the options below</button>':""}</p>`;
+}
+async function saveFollow(useCurrent){
+  if(!chData||chBusy)return;
+  const f=chData.follow,on=$("#fo-on").checked,dl=on&&$("#fo-dl").checked,keep=!useCurrent&&f.auto_download&&dl;
+  chBusy=true;paintBar();
+  try{
+    chData=await api(`/channels/${chId}/follow`,{method:"POST",body:JSON.stringify({follow:on,auto_download:dl,save:$("#fo-save").checked,
+      kind:keep?f.kind:chMode,quality:keep?f.quality:chQual,extras:keep?f.extras:[...extras]})});
+    msg(!on?"No longer following this channel.":dl?"New videos will be downloaded automatically.":"Following. New videos will be listed here.");
+  }catch(e){msg(e.title+". "+e.message,true)}
+  finally{chBusy=false;paintFollow();paintBar()}
+}
+async function zipDl(){
+  if(chBusy||!chData)return;
+  chBusy=true;paintBar();msg("");
+  try{
+    const r=await api(`/channels/${chId}/zip`,{method:"POST",body:JSON.stringify({video_ids:sel.size?[...sel]:null})});
+    msg(`Your browser is downloading a ZIP of ${plural(r.videos,"video")} (${plural(r.files,"file")}).`);
+    const a=document.createElement("a");a.href=r.url;a.download="";document.body.appendChild(a);a.click();a.remove();
+  }catch(e){msg(e.title+". "+e.message,true)}
+  finally{chBusy=false;paintBar()}
+}
 async function refreshRemote(more,btn){
   busy(btn,true,more?"Loading…":"Checking…");msg("");
   try{const before=chData.videos.length;chData=await api(`/channels/${chId}/refresh`,{method:"POST",body:JSON.stringify({more})});
@@ -530,7 +590,7 @@ async function reloadChannel(){
   try{
     const d=await api("/channels/"+id);if(id!==chId)return;chData=d;
     for(const x of[...sel])if(!d.videos.some(v=>v.id===x))sel.delete(x);
-    $("#chavw").innerHTML=avHtml(d,true);$("#chrefresh").hidden=!d.can_refresh;$("#chmore").hidden=!d.can_more;
+    $("#chavw").innerHTML=avHtml(d,true);$("#chrefresh").hidden=!d.can_refresh;$("#chmore").hidden=!d.can_more;paintFollow();
     visible().map(v=>v.id+(v.thumb?"t":"")).join()!==chSig?renderGrid():patchGrid();paintBar();
   }catch(e){if(e.code==="not_found"&&chId===id)location.hash="#channels"}
 }
@@ -553,6 +613,7 @@ async function loadSide(){
     $("#plat").innerHTML=p.map(x=>{const st=x.stats||{};
       const line=st.done?`<small>${st.done} downloaded · ${size(st.bytes)} · peak ${spd(st.peak_bps)}</small>`:"";
       return `<li><div>${esc(x.name)}<small>${esc(x.detail)}</small>${line}</div><span class="badge ${x.status}">${esc(x.label)}</span></li>`}).join("");
+    if(s.allow_any_site)$("#url").placeholder="Paste a link, or several links (one per line)";
     const t=s.totals||{};
     $("#sys").innerHTML=`<dt>Download workers</dt><dd>${s.workers.busy} of ${s.workers.total} busy</dd>
       <dt>Extractor</dt><dd>${esc(s.engine.name)} ${esc(s.engine.version)}</dd>
@@ -590,10 +651,14 @@ $("#vsort").addEventListener("change",()=>chData&&renderGrid());
 $("#vall").onclick=()=>{if(!chData)return;visible().forEach(v=>sel.add(v.id));renderGrid();paintBar()};
 $("#vnone").onclick=()=>{sel.clear();if(chData)renderGrid();paintBar()};
 document.addEventListener("change",e=>{
+  const x=e.target.closest&&e.target.closest("[data-x]");
+  if(x){x.checked?extras.add(x.dataset.x):extras.delete(x.dataset.x);syncExtras();return}
+  if(e.target.id==="fo-on"||e.target.id==="fo-dl"||e.target.id==="fo-save"){saveFollow(false);return}
   const k=e.target.closest&&e.target.closest(".vck");if(!k)return;
   k.checked?sel.add(k.dataset.vid):sel.delete(k.dataset.vid);
   k.closest(".vc").classList.toggle("sel",k.checked);paintBar();
 });
+document.addEventListener("click",e=>document.querySelectorAll("details.xtra[open]").forEach(d=>{if(!d.contains(e.target))d.open=false}));
 window.addEventListener("hashchange",route);
 $("#url").addEventListener("input",grow);
 $("#url").addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();check()}});
@@ -609,6 +674,8 @@ document.addEventListener("click",async e=>{
     else if(b.id==="bt-all")await pick(true,false);
     else if(b.id==="bt-save")await pick(false,true);
     else if(b.id==="bt-rm")await removeSel();
+    else if(b.id==="bt-zip")await zipDl();
+    else if(b.id==="fo-use")await saveFollow(true);
     else if(b.id==="resetstats"){if(confirm("Reset the download totals and peak speed? Platform health is not affected.")){await api("/stats/reset",{method:"POST"});await loadSide()}}
     else if(d.mode){mode=d.mode;if(bulk){qual=mode==="video"?"720p":"mp3";renderBulk()}else{qual=mode==="video"?cur.video_qualities[0]:cur.audio_qualities[0];renderPreview()}}
     else if(d.q){qual=d.q;bulk?renderBulk():renderPreview()}

@@ -6,6 +6,7 @@ import time
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Literal, Optional
+from urllib.parse import quote
 
 from fastapi import APIRouter, FastAPI, Request
 from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
@@ -17,13 +18,13 @@ from .config import settings as S
 from .db import Repo
 from .engine import make_engine
 from .errors import AppError
-from .infra import EventBus, Health, LocalStorage, cookie_days_left, image_mime
+from .infra import EventBus, Health, LocalStorage, cookie_days_left, image_mime, zip_stream
 from .jobs import JobService
 from .security import SITES, RateLimiter
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
 STATUS = {"invalid_url": 400, "unsupported_url": 400, "rate_limited": 429,
-          "platform_degraded": 503, "disk_full": 503, "queue_full": 503}
+          "platform_degraded": 503, "disk_full": 503, "queue_full": 503, "nothing_to_zip": 409}
 
 repo = Repo(S.db_path)
 bus, health = EventBus(), Health(repo=repo)
@@ -37,7 +38,9 @@ limiter = RateLimiter(S.rate_per_min)
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     await svc.start()
+    channels.start()
     yield
+    await channels.stop()
     await svc.stop()
 
 
@@ -69,10 +72,14 @@ class ProbeIn(BaseModel):
     url: str
 
 
+Extra = Literal["subs", "description", "thumb", "meta"]
+
+
 class JobIn(BaseModel):
     url: str
     kind: Literal["video", "audio"] = "video"
     quality: str = "1080p"
+    extras: list[Extra] = []
 
 
 @api.post("/probe")
@@ -85,6 +92,7 @@ class BulkIn(BaseModel):
     urls: list[str]
     kind: Literal["video", "audio"] = "video"
     quality: str = "720p"
+    extras: list[Extra] = []
 
 
 @api.post("/expand")
@@ -98,7 +106,7 @@ async def create_bulk(body: BulkIn, request: Request):
     throttle(request)
     if not 1 <= len(body.urls) <= S.max_bulk:
         raise AppError("invalid_url", message=f"Send between 1 and {S.max_bulk} links at a time.")
-    res = svc.submit_many(body.urls, body.kind, body.quality)
+    res = svc.submit_many(body.urls, body.kind, body.quality, body.extras)
     return {"results": res, "created": sum(1 for r in res if r.get("created")),
             "failed": sum(1 for r in res if "error" in r)}
 
@@ -116,6 +124,20 @@ class PickIn(BaseModel):
     kind: Literal["video", "audio"] = "video"
     quality: str = "720p"
     save: bool = False
+    extras: list[Extra] = []
+
+
+class FollowIn(BaseModel):
+    follow: bool
+    auto_download: bool = False
+    kind: Literal["video", "audio"] = "video"
+    quality: str = "720p"
+    save: bool = False
+    extras: list[Extra] = []
+
+
+class ZipIn(BaseModel):
+    video_ids: Optional[list[str]] = None  # None = every downloaded video in the channel
 
 
 class RemoveIn(BaseModel):
@@ -162,8 +184,34 @@ async def channels_refresh(cid: str, request: Request, body: Optional[RefreshIn]
 @api.post("/channels/{cid}/download")
 async def channels_download(cid: str, body: PickIn, request: Request):
     throttle(request)
-    r = await channels.download(cid, body.video_ids, body.kind, body.quality, body.save)
+    r = await channels.download(cid, body.video_ids, body.kind, body.quality, body.save, body.extras)
     return r if r else channel_gone()
+
+
+@api.post("/channels/{cid}/follow")
+async def channels_follow(cid: str, body: FollowIn, request: Request):
+    throttle(request)
+    d = channels.set_follow(cid, body.follow, body.auto_download, body.kind, body.quality, body.save, body.extras)
+    return d if d else channel_gone()
+
+
+def _zip_response(name: str, files: list):
+    plain = re.sub(r"[^A-Za-z0-9._ -]", "_", name)
+    return StreamingResponse(zip_stream(files), media_type="application/zip",
+                             headers={"Content-Disposition": f"attachment; filename=\"{plain}\"; filename*=UTF-8''{quote(name)}"})
+
+
+@api.post("/channels/{cid}/zip")
+async def channels_zip(cid: str, request: Request, body: Optional[ZipIn] = None):
+    throttle(request)
+    r = channels.make_zip(cid, body.video_ids if body else None)
+    return r if r else channel_gone()
+
+
+@api.get("/zips/{token}")
+async def zip_download(token: str):
+    z = channels.zip_for(token)
+    return _zip_response(*z) if z else not_found()
 
 
 @api.post("/channels/{cid}/remove")
@@ -201,7 +249,7 @@ async def job_thumb(jid: str):
 @api.post("/jobs")
 async def create_job(body: JobIn, request: Request):
     throttle(request)
-    job, created = svc.submit(body.url, body.kind, body.quality)
+    job, created = svc.submit(body.url, body.kind, body.quality, body.extras)
     return JSONResponse(svc.public(job), status_code=201 if created else 200)
 
 
@@ -252,6 +300,18 @@ async def job_file(jid: str):
     return FileResponse(path, filename=j["filename"])
 
 
+@api.get("/jobs/{jid}/zip")
+async def job_zip(jid: str):
+    j = repo.get(jid)
+    if not j:
+        return not_found()
+    path = storage.path(j["file_key"]) if j["state"] == "done" and j["file_key"] else None
+    if not path or not path.is_file():
+        return JSONResponse({"error": {"code": "not_ready", "title": "File not ready", "message": "This job has no file to download.", "retryable": False}}, 409)
+    files = [(path.name, path)] + [(f.name, f) for f in sorted(path.parent.iterdir()) if f.is_file() and f != path]
+    return _zip_response(path.stem + ".zip", files)
+
+
 async def _stream(request: Request, job_id: str | None):
     q = bus.subscribe()
     try:
@@ -292,7 +352,7 @@ def stat_view(row):
 async def platforms():
     st = repo.stats_all()
     return [{"site": k, "name": name, **health.snapshot(k, cookie_days_left(S.cookies_dir / f"{k}.txt")), "stats": stat_view(st.get(k))}
-            for k, (name, _) in SITES.items()]
+            for k, (name, _) in SITES.items() if k != "other" or S.allow_any_site or k in st]
 
 
 @api.post("/stats/reset")
@@ -312,7 +372,7 @@ async def system():
         _usage[0] = time.monotonic()
     used, total = _usage[1]
     return {"workers": {"busy": svc.busy, "total": S.workers}, "engine": {"name": engine.name, "version": engine.version},
-            "retention_days": S.retention_days, "storage": {"used_bytes": used, "total_bytes": total},
+            "retention_days": S.retention_days, "allow_any_site": S.allow_any_site, "auto_refresh_min": S.auto_refresh_min, "storage": {"used_bytes": used, "total_bytes": total},
             "totals": stat_view(repo.stats_all().get("all"))}
 
 

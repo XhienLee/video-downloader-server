@@ -6,12 +6,15 @@ Use it only for content you own or have permission to save. Downloading from the
 
 ## Features
 
-- Works with YouTube, TikTok, Instagram and Facebook links (an allowlist rejects everything else).
+- Works with YouTube, TikTok, Instagram and Facebook links. An allowlist rejects everything else, unless you turn on `STASHD_ALLOW_ANY_SITE` (see **Other sites** below).
 - **Check link** first: shows title, uploader, length and estimated size for each quality.
 - Video (1080p, 720p, 480p, merged to MP4) or audio (MP3, M4A).
 - **Thumbnails** in the preview and the queue. The server saves its own copy, so they keep working after the platform's link expires.
 - **Bulk download:** paste several links (one per line, any mix of the four sites), choose one quality, press Add all. Bad links are skipped and left in the box.
 - **Channels (albums):** open the **Channels** tab, paste a channel, profile or playlist link and press **Add channel**. Each channel becomes an album card (picture, name, video count). Click it to see every video with its thumbnail, length, date and views, tick the ones you want, then press **Download selected**, **Download all**, **Download and save** or **Remove selected**. Search, sort, **Refresh** (new uploads) and **Load more** (older videos) are on the channel page. Any video you download the normal way is filed under its channel automatically.
+- **Follow a channel:** on a channel page, tick **Follow this channel** and Stashd checks it for new videos on a schedule (`STASHD_AUTO_REFRESH_MINUTES`, default every 3 hours; 0 turns it off). Tick **Download new videos automatically** to queue them too, using the Type, Quality and Extras you had selected when you ticked it (press **Use the options below** to change them later). Only videos that appear after you turn it on are downloaded, at most `STASHD_AUTO_DOWNLOAD_MAX` (default 10) per check. A failed check is shown on the panel as a short note.
+- **ZIP:** **ZIP of all downloaded** (or **ZIP of N selected**) on a channel page streams one ZIP of the downloaded videos and their extras. A job that has extras also gets **Save all (ZIP)** in the queue.
+- **Extras:** the **Extras** menu next to Type and Quality adds **Subtitles**, **Description**, **Thumbnail** and **Info file (JSON)** to a download. They are saved next to the video: in the ZIP, and in `STASHD_EXPORT_DIR` or `data/saved/` beside the video file, named like it (`Title.en.srt`, `Title.description`, `Title.jpg`, `Title.info.json`). Subtitles use the languages in `STASHD_SUB_LANGS` (default `en`; automatic captions are used when there are no uploaded ones). Needs ffmpeg for the subtitle and thumbnail conversion. Your choice is remembered in the browser.
 - **Download and save:** also keeps a permanent copy in `STASHD_EXPORT_DIR`, or in `data/saved/<Site>/<channel>/` if no export folder is set. Plain downloads still expire after the retention period.
 - **Saved statistics:** per platform and overall: downloads, failures, total size and peak download speed. They are stored in the database and survive restarts; removing a job or an expired file never lowers them. The platform health history and a paused platform also survive restarts. "Reset statistics" clears the counters.
 - **Export folder:** set `STASHD_EXPORT_DIR` and every finished file is also copied to `<folder>\<Site>\<uploader>\`. Those copies are never auto-deleted.
@@ -86,6 +89,10 @@ All settings are environment variables or lines in `.env`. See `.env.example` fo
 | `STASHD_PROBE_TTL` | 300 | Seconds a link check is cached |
 | `STASHD_MAX_ATTEMPTS` | 3 | Tries per job before it fails for good |
 | `STASHD_BACKOFF` | 30,120,600 | Seconds to wait before each retry |
+| `STASHD_ALLOW_ANY_SITE` | 0 | `1` accepts links from any public site yt-dlp supports (see **Other sites**) |
+| `STASHD_AUTO_REFRESH_MINUTES` | 180 | How often followed channels are checked. 0 turns automatic checking off |
+| `STASHD_AUTO_DOWNLOAD_MAX` | 10 | Most new videos queued per check of one channel |
+| `STASHD_SUB_LANGS` | en | Languages for the Subtitles extra, comma separated (e.g. `en,es`; `en.*` for every English variant) |
 | `STASHD_AUTO_UPDATE` | 1 | Docker only: update yt-dlp on every container start |
 | `STASHD_TRUST_PROXY` | 0 | Use the proxy's `X-Forwarded-For` |
 
@@ -98,6 +105,12 @@ stashd/           main.py (API), jobs.py (queue and workers), channels.py (chann
 tests/            pytest
 ```
 
+## Other sites
+
+yt-dlp supports well over a thousand sites. By default Stashd accepts only the four named ones. With `STASHD_ALLOW_ANY_SITE=1` it also accepts any other site, which is shown as **Other sites** (queue, statistics, export folder `Other sites/<uploader>`). Cookies for all of them go in one file, `data/cookies/other.txt`; cookies only apply to the domains written in the file.
+
+Before a link is accepted the address must be a normal public website name (not an IP address, a single-word name or a `.local`, `.internal` or `.lan` name) and every address it resolves to must be public, so the server can't be pointed at your router, your PC or a cloud metadata address. This is a best-effort check. A site that redirects to a private address after the check is not caught. There is no login, so anyone who can open this page could make the server fetch from any public site, and some sites need an extractor update or cookies to work. Turn this on only when the server is yours alone, or behind your own access control.
+
 ## Bulk downloads: be gentle
 
 Downloading many videos quickly is what gets an IP blocked or an account flagged. Stashd paces requests per site (`STASHD_PER_SITE`, `STASHD_MIN_INTERVAL`) and stops sending jobs to a platform that keeps failing, but a large batch of Instagram or TikTok links can still trigger blocks. Start small, use a throwaway account for cookies, and prefer YouTube playlists, which are the most tolerant. Listing an Instagram or TikTok profile usually needs a cookie file.
@@ -106,6 +119,8 @@ Downloading many videos quickly is what gets an IP blocked or an account flagged
 
 - **Where files go.** Everything lives in `data/files` and is deleted after the retention period. For permanent copies use `STASHD_EXPORT_DIR`, press **Download and save** on a channel page, or press Save file in the browser.
 - **Channel pages list, they don't probe.** Listing a channel is one request, so sizes are shown only after a video is downloaded. Instagram and TikTok often give fewer details (no views, no picture) and usually need a cookie file.
+- **Following only reads the first page.** A check lists the newest `STASHD_MAX_EXPAND` videos. If a channel posts more than that between two checks, the older ones are not seen; shorten `STASHD_AUTO_REFRESH_MINUTES` or raise `STASHD_MAX_EXPAND`. Following needs the channel link, so a channel that only exists because you downloaded one of its videos must be added with **Add channel** first.
+- **Extras are a different request.** Asking for subtitles on a video you already downloaded without them downloads it again, as a second job. Sidecar files count toward the storage shown in the panel but not toward the download totals.
 - **Statistics start fresh** after updating to this version: older downloads did not record their speed, so only new downloads are counted.
 - **Single process.** The queue, workers and rate limiter are in memory and the database is local SQLite. Do not run multiple uvicorn workers or replicas.
 - **Keep yt-dlp current.** Platforms change often. The container updates yt-dlp on start; restart it (e.g. a weekly cron) to stay current. "Extractor needs an update" errors mean it is time.
@@ -120,18 +135,23 @@ Downloading many videos quickly is what gets an IP blocked or an account flagged
 |---|---|---|
 | POST | `/probe` | `{url}` → title, qualities, size estimates |
 | POST | `/expand` | `{url}` → plain list of video links behind a channel (kept for scripts; the UI uses `/channels`) |
-| POST | `/jobs` | `{url, kind: video\|audio, quality}` → job (201 new, 200 existing) |
+| POST | `/jobs` | `{url, kind: video\|audio, quality, extras}` → job (201 new, 200 existing). `extras` is any of `subs`, `description`, `thumb`, `meta` |
+| POST | `/jobs/bulk` | `{urls, kind, quality, extras}` → one result per link |
 | GET | `/jobs`, `/jobs/{id}` | list / fetch |
 | POST | `/jobs/{id}/retry`, `/cancel` | |
 | DELETE | `/jobs/{id}` | remove job and file |
 | GET | `/jobs/{id}/file` | download (Range supported) |
+| GET | `/jobs/{id}/zip` | the file and its extras as one ZIP |
 | GET | `/events`, `/jobs/{id}/events` | server-sent events |
-| GET | `/platforms/health`, `/system` | status panels. `/platforms/health` gives each platform a `stats` object and `/system` gives a `totals` object (see below) |
+| GET | `/platforms/health`, `/system` | status panels. `/platforms/health` gives each platform a `stats` object and `/system` gives a `totals` object, plus `allow_any_site` and `auto_refresh_min` (see below) |
 | POST | `/stats/reset` | clear the download totals and peak speed |
 | GET | `/channels`, `/channels/{id}` | list albums / one channel with its videos and their download status |
 | POST | `/channels` | `{url}` → add or update a channel from its link |
 | POST | `/channels/{id}/refresh` | `{more: bool}` → check for new uploads, or list older ones |
-| POST | `/channels/{id}/download` | `{video_ids \| null, kind, quality, save}` → queue the picked videos (null = all) |
+| POST | `/channels/{id}/download` | `{video_ids \| null, kind, quality, save, extras}` → queue the picked videos (null = all) |
+| POST | `/channels/{id}/follow` | `{follow, auto_download, kind, quality, save, extras}` → turn following and automatic downloads on or off. The channel's `follow` object shows the state and the last check |
+| POST | `/channels/{id}/zip` | `{video_ids \| null}` → `{url, videos, files}`; open `url` (valid for 10 minutes) to download the ZIP. 409 `nothing_to_zip` if none of them is downloaded |
+| GET | `/zips/{token}` | the ZIP made by the call above, streamed |
 | POST | `/channels/{id}/remove` | `{video_ids}` → delete those downloads (videos stay listed) |
 | DELETE | `/channels/{id}` | remove the album (downloads are kept) |
 | GET | `/channels/{id}/avatar`, `/channel-videos/{id}/thumb` | saved pictures |
@@ -153,6 +173,8 @@ Downloading many videos quickly is what gets an IP blocked or an account flagged
 The counters only go up. Removing a job, an expired file or the retention cleanup never lowers them; only `POST /stats/reset` does.
 
 ## Tests
+
+They run on the built-in demo engine (no network, no yt-dlp). `tests/test_extras.py` covers extras, ZIP, following and automatic downloads, other-site checks and the saved-copy race; `tests/test_channels.py` covers channels, statistics and migrations; `tests/test_api.py` covers the HTTP layer.
 
 ```bash
 pip install -r requirements-dev.txt && pytest -q

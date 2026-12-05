@@ -14,6 +14,9 @@ from .errors import AppError, classify
 log = logging.getLogger("stashd.engine")
 
 VIDEO_HEIGHTS = (1080, 720, 480)
+EXTRAS = ("subs", "description", "thumb", "meta")
+SIDECAR_SUFFIXES = {".srt", ".vtt", ".ass", ".lrc", ".description", ".json", ".jpg", ".jpeg", ".png", ".webp"}
+PARTIAL_SUFFIXES = {".part", ".ytdl", ".temp"}
 AUDIO_BYTES_PER_S = {"mp3": 24_000, "m4a": 16_000}  # rough 192 / 128 kbps, only for size estimates
 
 
@@ -36,6 +39,7 @@ class Probe:
 class Request:
     kind: str     # video | audio
     quality: str  # 1080p | 720p | 480p | mp3 | m4a
+    extras: tuple = ()  # any of EXTRAS: saved next to the video as subtitle, description, thumbnail and info files
 
 
 @dataclass
@@ -76,6 +80,15 @@ def _upload_date(e: dict) -> Optional[str]:
         return str(d)
     ts = e.get("timestamp") or e.get("release_timestamp")
     return time.strftime("%Y%m%d", time.gmtime(ts)) if isinstance(ts, (int, float)) else None
+
+
+def main_file(workdir: Path) -> Path:
+    """The video or audio file among everything yt-dlp wrote (never a subtitle, thumbnail or info file)."""
+    files = [p for p in workdir.iterdir() if p.is_file() and p.suffix not in PARTIAL_SUFFIXES]
+    media = [p for p in files if p.suffix.lower() not in SIDECAR_SUFFIXES]
+    if not (media or files):
+        raise AppError("too_large")
+    return max(media or files, key=lambda p: p.stat().st_size)
 
 
 class YtDlpEngine:
@@ -203,6 +216,22 @@ class YtDlpEngine:
         name = re.sub(r"\s+-\s+(Videos|Shorts|Live)$", "", name).strip()
         return {"name": name, "avatar": _pick_avatar(info), "items": items}
 
+    def _add_extras(self, o: dict, extras: tuple) -> None:
+        pps = o.setdefault("postprocessors", [])
+        if "subs" in extras:
+            langs = [x.strip() for x in self.s.sub_langs.split(",") if x.strip()] or ["en"]
+            o.update(writesubtitles=True, writeautomaticsub=True, subtitleslangs=langs, subtitlesformat="srt/best")
+            pps.append({"key": "FFmpegSubtitlesConvertor", "format": "srt", "when": "before_dl"})
+        if "description" in extras:
+            o["writedescription"] = True
+        if "thumb" in extras:
+            o["writethumbnail"] = True
+            pps.append({"key": "FFmpegThumbnailsConvertor", "format": "jpg", "when": "before_dl"})
+        if "meta" in extras:
+            o["writeinfojson"] = True
+        if not pps:
+            o.pop("postprocessors", None)
+
     def download(self, url: str, site: str, req: Request, workdir: Path,
                  on_progress: ProgressCb, on_stage: StageCb, cancelled: CancelCb) -> Path:
         def hook(d):
@@ -213,7 +242,7 @@ class YtDlpEngine:
                 on_progress(Progress(d.get("downloaded_bytes") or 0, total, d.get("speed"), d.get("eta")))
 
         def pp_hook(d):
-            if d.get("status") == "started":
+            if d.get("status") == "started" and d.get("postprocessor") not in ("FFmpegSubtitlesConvertor", "FFmpegThumbnailsConvertor"):
                 on_stage("processing")
 
         o = {**self._opts(site), "outtmpl": str(workdir / "%(id)s.%(ext)s"),
@@ -225,6 +254,7 @@ class YtDlpEngine:
         else:
             o["format"] = "ba/b"
             o["postprocessors"] = [{"key": "FFmpegExtractAudio", "preferredcodec": req.quality, "preferredquality": "192"}]
+        self._add_extras(o, req.extras)
         try:
             with self.yt.YoutubeDL(o) as y:
                 info = y.extract_info(url, download=True)
@@ -237,10 +267,7 @@ class YtDlpEngine:
             raise classify(e)
         if info is None:
             raise AppError("too_long")
-        files = [p for p in workdir.iterdir() if p.is_file() and p.suffix not in (".part", ".ytdl", ".temp")]
-        if not files:
-            raise AppError("too_large")  # max_filesize skips silently
-        return max(files, key=lambda p: p.stat().st_size)
+        return main_file(workdir)  # an empty folder means max_filesize skipped it silently
 
 
 class DemoEngine:
@@ -252,6 +279,12 @@ class DemoEngine:
         "tiktok": ("Sourdough in 23 seconds", "@maker", 23, 14),
         "instagram": ("Studio tour, reel", "@studio.notes", 41, 22),
         "facebook": ("Harbour market, public video", "Harbour Market", 125, 48),
+        "other": ("Open-air concert, full set", "Riverside Sessions", 310, 120),
+    }
+    _PATTERNS = {
+        "youtube": "https://www.youtube.com/watch?v=demo{}", "tiktok": "https://www.tiktok.com/@maker/video/70000000{}",
+        "instagram": "https://www.instagram.com/reel/demo{}/", "facebook": "https://www.facebook.com/reel/90000{}",
+        "other": "https://videos.example.org/watch/demo{}",
     }
 
     def __init__(self, s: Settings):
@@ -272,8 +305,7 @@ class DemoEngine:
         if any(k in u for k in ("/video/", "watch?v=", "/reel/", "/shorts/")) or not any(
                 k in u for k in ("channel", "playlist", "/@", "/user/", "/c/")):
             return [{"url": url, "title": ""}]
-        pat = {"youtube": "https://www.youtube.com/watch?v=demo{}", "tiktok": "https://www.tiktok.com/@maker/video/70000000{}",
-               "instagram": "https://www.instagram.com/reel/demo{}/", "facebook": "https://www.facebook.com/reel/90000{}"}[site]
+        pat = self._PATTERNS[site]
         return [{"url": pat.format(i), "title": f"Demo video {i}"} for i in range(1, min(limit, 6) + 1)]
 
     def list_channel(self, url, site, limit) -> dict:
@@ -282,8 +314,7 @@ class DemoEngine:
         if any(k in u for k in ("/video/", "watch?v=", "/reel/", "/shorts/")) or not any(
                 k in u for k in ("channel", "playlist", "/@", "/user/", "/c/")):
             return {"name": name, "avatar": None, "items": [{"url": url, "title": self._TITLES[site][0], "duration": self._TITLES[site][2]}]}
-        pat = {"youtube": "https://www.youtube.com/watch?v=demo{}", "tiktok": "https://www.tiktok.com/@maker/video/70000000{}",
-               "instagram": "https://www.instagram.com/reel/demo{}/", "facebook": "https://www.facebook.com/reel/90000{}"}[site]
+        pat = self._PATTERNS[site]
         items = [{"url": pat.format(i), "title": f"Demo video {i}", "duration": 30 + i * 47, "views": i * 1234,
                   "upload_date": time.strftime("%Y%m%d", time.gmtime(time.time() - i * 86400 * 3))} for i in range(1, min(limit, 12) + 1)]
         return {"name": name, "avatar": None, "items": items}
@@ -301,6 +332,14 @@ class DemoEngine:
         ext = "mp4" if req.kind == "video" else req.quality
         out = workdir / f"demo.{ext}"
         out.write_bytes(b"stashd demo file\n" * 64)
+        if "subs" in req.extras:
+            (workdir / "demo.en.srt").write_text("1\n00:00:00,000 --> 00:00:02,000\nDemo subtitle\n", encoding="utf-8")
+        if "description" in req.extras:
+            (workdir / "demo.description").write_text("Demo description\n", encoding="utf-8")
+        if "thumb" in req.extras:
+            (workdir / "demo.jpg").write_bytes(b"\xff\xd8\xff\xe0demo")
+        if "meta" in req.extras:
+            (workdir / "demo.info.json").write_text('{"title": "demo", "padding": "' + "x" * 4000 + '"}', encoding="utf-8")
         return out
 
 

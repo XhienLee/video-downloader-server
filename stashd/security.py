@@ -1,5 +1,6 @@
 import ipaddress
 import re
+import socket
 import time
 from collections import defaultdict, deque
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
@@ -11,13 +12,40 @@ SITES = {
     "tiktok": ("TikTok", ("tiktok.com",)),
     "instagram": ("Instagram", ("instagram.com",)),
     "facebook": ("Facebook", ("facebook.com", "fb.watch")),
+    "other": ("Other sites", ()),
 }
+OTHER = "other"
+_LOCAL_SUFFIXES = (".local", ".localhost", ".internal", ".lan", ".home", ".home.arpa", ".corp", ".intranet")
+_resolved: dict[str, tuple[float, bool]] = {}
 _DROP_PARAMS = {"si", "fbclid", "igshid", "igsh", "feature", "ref", "pp", "_r", "is_from_webapp"}
 
 
-def validate_url(raw: str) -> tuple[str, str]:
+def _resolve(host: str) -> list[str]:
+    return [i[4][0] for i in socket.getaddrinfo(host, 443, proto=socket.IPPROTO_TCP)]
+
+
+def public_host(host: str) -> bool:
+    """True when the name looks public and every address it resolves to is a public one (cached for 10 minutes)."""
+    hit = _resolved.get(host)
+    if hit and time.monotonic() - hit[0] < 600:
+        return hit[1]
+    ok = "." in host and not host.endswith(_LOCAL_SUFFIXES)
+    if ok:
+        try:
+            addrs = _resolve(host)
+            ok = bool(addrs) and all(ipaddress.ip_address(a.split("%")[0]).is_global for a in addrs)
+        except (OSError, ValueError):
+            ok = False
+    if len(_resolved) > 2000:
+        _resolved.clear()
+    _resolved[host] = (time.monotonic(), ok)
+    return ok
+
+
+def validate_url(raw: str, allow_any: bool = False) -> tuple[str, str]:
     """Return (canonical_url, site) or raise AppError. Host must be an allowlisted domain
-    or a true subdomain of one (never a substring match). No userinfo, odd ports or IP literals."""
+    or a true subdomain of one (never a substring match). No userinfo, odd ports or IP literals.
+    With allow_any, other hosts are accepted as site "other" if they resolve only to public addresses."""
     raw = (raw or "").strip()
     if not raw or len(raw) > 2048:
         raise AppError("invalid_url")
@@ -38,6 +66,10 @@ def validate_url(raw: str) -> tuple[str, str]:
     else:
         raise AppError("unsupported_url", message="IP addresses aren’t accepted. Use the platform’s normal link.")
     site = next((k for k, (_, doms) in SITES.items() if any(host == d or host.endswith("." + d) for d in doms)), None)
+    if not site and allow_any:
+        if not public_host(host):
+            raise AppError("unsupported_url", message=f"{host} can’t be used: it must be a public website that resolves.")
+        site = OTHER
     if not site:
         raise AppError("unsupported_url", message=f"{host} isn’t on this server’s allowlist. Supported: YouTube, TikTok, Instagram and Facebook.")
     query = sorted((k, v) for k, v in parse_qsl(u.query) if not (k.startswith("utm_") or k in _DROP_PARAMS))
