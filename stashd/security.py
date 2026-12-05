@@ -90,14 +90,29 @@ def safe_filename(title: str, limit: int = 120) -> str:
 
 
 class RateLimiter:
-    """Sliding window per key, in memory. Swap for Redis when running more than one API replica."""
+    """Sliding window per key, in memory. Idle keys are dropped and at most max_keys are tracked, so memory stays bounded.
+    While the table is full of active clients, new clients are refused instead of pushing an old one out, so nobody
+    gets a fresh window by flooding the limiter with other keys. Swap for Redis when running more than one API replica."""
 
-    def __init__(self, per_minute: int):
-        self.per_minute = per_minute
-        self.hits: dict[str, deque] = defaultdict(deque)
+    def __init__(self, per_minute: int, max_keys: int = 10_000):
+        self.per_minute, self.max_keys = per_minute, max_keys
+        self.hits: dict[str, deque] = {}
+        self._swept = time.monotonic()
+
+    def _sweep(self, now: float) -> None:
+        self._swept = now
+        for k in [k for k, q in self.hits.items() if not q or now - q[-1] > 60]:
+            del self.hits[k]
 
     def allow(self, key: str) -> bool:
-        now, q = time.monotonic(), self.hits[key]
+        now = time.monotonic()
+        if now - self._swept > 300 or len(self.hits) >= self.max_keys:
+            self._sweep(now)
+        q = self.hits.get(key)
+        if q is None:
+            if len(self.hits) >= self.max_keys:
+                return False
+            q = self.hits[key] = deque()
         while q and now - q[0] > 60:
             q.popleft()
         if len(q) >= self.per_minute:

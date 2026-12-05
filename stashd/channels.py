@@ -270,7 +270,7 @@ class ChannelService:
         return n
 
     def make_zip(self, cid: str, video_ids: Optional[list]) -> Optional[dict]:
-        """Plan a ZIP of the downloaded videos (and their subtitles, thumbnails ...). Returns a one-time link token."""
+        """Plan a ZIP of the downloaded videos (and their subtitles, thumbnails ...). Returns a link token that works for 10 minutes (it can be reused until then)."""
         ch = self.repo.channel_get(cid)
         if not ch:
             return None
