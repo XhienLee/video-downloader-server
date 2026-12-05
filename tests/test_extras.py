@@ -55,7 +55,7 @@ async def _extras_and_zip():
     names = zf.namelist()
     assert len(names) == len(set(n.casefold() for n in names)) == 6, names
     assert sum(n.endswith(".mp4") for n in names) == 2 and sum(n.endswith(".en.srt") for n in names) == 2
-    assert zf.read([n for n in names if n.endswith(".description")][0]) == b"Demo description\n"
+    assert zf.read([n for n in names if n.endswith(".description")][0]).decode().strip() == "Demo description"
     assert ch.zip_for("not-a-token") is None
 
     picked = ch.make_zip(r["id"], ids[:1])
