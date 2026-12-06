@@ -301,6 +301,17 @@ async function live() {
 }
 
 /* ---------- boot ---------- */
+async function refreshTab(first) {
+  let tab;
+  try { [tab] = await ext.tabs.query({ active: true, currentWindow: true }); } catch { return; }
+  const old = state.tab;
+  if (!first && old && tab && old.id === tab.id && old.url === tab.url && old.title === tab.title) return;
+  const moved = first || !old || !tab || old.id !== tab.id || old.url !== tab.url;
+  state.tab = tab; state.page = Stashd.classify(tab?.url || "", state.allowAny);
+  if (moved && !first) note("");
+  paintPage();
+}
+
 async function init() {
   state.cfg = await Stashd.getCfg();
   $("#gear").onclick = $("#open-settings").onclick = () => ext.runtime.openOptionsPage();
@@ -309,9 +320,13 @@ async function init() {
   try { ext.runtime.connect({ name: "popup" }); } catch { /* notifications may repeat while the popup is open */ }
   $("#app").hidden = false;
   try { state.allowAny = !!(await Stashd.system()).allow_any_site; setConn(true); } catch (e) { showError(e); }
-  const [tab] = await ext.tabs.query({ active: true, currentWindow: true });
-  state.tab = tab; state.page = Stashd.classify(tab?.url || "", state.allowAny);
-  paintOptions(); paintPage();
+  await refreshTab(true);
+  paintOptions();
+  // Feeds like YouTube Shorts, TikTok and Reels change the address without reloading the page,
+  // and the popup stays open while you scroll. Follow the active tab so the link never goes stale.
+  const follow = () => refreshTab(false);
+  try { ext.tabs.onUpdated.addListener(follow); ext.tabs.onActivated.addListener(follow); } catch { /* polling below still covers it */ }
+  setInterval(follow, 1000);
   $("#kind").onclick = async (e) => { const v = e.target.closest("button")?.dataset.v; if (!v) return; state.cfg.kind = v; await Stashd.setCfg({ kind: v }); paintOptions(); if (state.bulk) renderBulk(); };
   $("#qual").onclick = async (e) => {
     const v = e.target.dataset?.v; if (!v) return;
