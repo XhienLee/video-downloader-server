@@ -1,11 +1,11 @@
 # Stashd Sender
 
-A browser extension that sends the page you're on to **your own Stashd server**, lets you pick videos from channel pages, and shows the queue with live progress. Open source, no tracking, no server of its own.
+A browser extension that sends the page you're on to **your own [Stashd](https://github.com/XhienLee/video-downloader-server/) server**, lets you pick videos from channel pages, and shows the queue with live progress. Open source, no tracking, no server of its own.
 
 Works in **Chrome, Edge, Brave** (Chromium 116+) and **Firefox** (128+).
 
 ## What is Stashd
-Stashd is a download server you run yourself. This extension is only a remote control: it sends a page address to your server and shows what your server reports back. It downloads nothing on its own, and it does not work without a Stashd server.
+[Stashd](https://github.com/XhienLee/video-downloader-server/) is a self-hosted download server you run yourself. This extension is only a remote control: it sends a page address to your server and shows what your server reports back. It downloads nothing on its own, and it does not work without a running Stashd server instance.
 
 Use it only for content you own or have permission to save.
 
@@ -36,7 +36,7 @@ Release Firefox only keeps **signed** add-ons, so there are two routes:
 
 ## First run
 1. Click the toolbar icon, then **Open settings**.
-2. Enter your server address (for example `http://127.0.0.1:8000`) and password. Leave the password empty if your server has no login. It is the same value as `STASHD_PASSWORD`.
+2. Enter your [Stashd](https://github.com/XhienLee/video-downloader-server/) server address (for example `http://127.0.0.1:8000`) and password. Leave the password empty if your server has no login. It is the same value as `STASHD_PASSWORD`.
 3. Press **Save and test**, and allow the address when the browser asks. It asks for that one address only.
 4. Open a video page and press **Send to Stashd**.
 
