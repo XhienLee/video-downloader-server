@@ -1,29 +1,58 @@
-# Stashd Sender (prototype)
+# Stashd Sender
 
-Toolbar popup, right-click menu and badge for your own Stashd server. Manifest V3, Chrome and Firefox 128+.
+A browser extension that sends the page you're on to **your own Stashd server**, lets you pick videos from channel pages, and shows the queue with live progress. Open source, no tracking, no server of its own.
+
+Works in **Chrome, Edge, Brave** (Chromium 116+) and **Firefox** (128+).
+
+## What is Stashd
+Stashd is a download server you run yourself. This extension is only a remote control: it sends a page address to your server and shows what your server reports back. It downloads nothing on its own, and it does not work without a Stashd server.
+
+Use it only for content you own or have permission to save.
+
+## Features
+- **One-click send** for the current page, with type (video or audio), quality, and extras (subtitles, thumbnail, description, info).
+- **Live queue** with five-stage progress, over the server's event stream, with automatic reconnect.
+- **Channel pages:** add the channel, then tick the videos you want, with thumbnails and "Load older videos".
+- **Send all tabs:** queue every supported video tab in the window.
+- **Right-click menu** on pages and links, and the shortcut **Alt+Shift+S**.
+- **Toolbar badge** with the number of active downloads, and optional finish notifications.
+- **Save file / Save ZIP** to your computer when a job finishes.
+- Light and dark mode, with two designs (see [Designs](#designs)).
+
+Supported links: YouTube, TikTok, Instagram, Facebook.
 
 ## Install
-- **Chrome / Edge:** `chrome://extensions` → Developer mode → Load unpacked → pick this folder.
-- **Firefox:** `about:debugging` → This Firefox → Load Temporary Add-on → pick `manifest.json`.
+Download the zip for your browser from the [Releases page](../../releases). The extension is not on the Chrome Web Store or Firefox Add-ons.
 
-Then open the extension's settings, enter the server address (e.g. `http://127.0.0.1:8000`) and the password if you set `STASHD_PASSWORD`. The browser asks once to let the extension reach that one address.
+### Chrome / Edge / Brave
+1. Unzip `stashd-sender-chrome-<version>.zip` into a folder you will keep.
+2. Open `chrome://extensions` (Edge: `edge://extensions`) and switch on **Developer mode**.
+3. Click **Load unpacked** and choose the folder.
 
-## Use
-- Click the toolbar button (or Alt+Shift+S), choose type and quality, press Send. The popup shows the live queue.
-- Right-click a page or a link → "Send … to Stashd" uses your default type and quality.
-- On a channel, profile or playlist page the button becomes "Add channel" and calls `/channels` instead.
-- The badge shows how many downloads are in progress; the worker only polls while something is active.
+### Firefox
+Release Firefox only keeps **signed** add-ons, so there are two routes:
+- **Try it (temporary):** open `about:debugging`, choose **This Firefox**, then **Load Temporary Add-on**, and pick `manifest.json` from the unzipped folder. It is removed when Firefox closes.
+- **Keep it:** sign the add-on for your own use (free, unlisted; see [DEV.md](DEV.md#firefox-permanent-install)), or use Firefox Developer Edition, Nightly or ESR, where unsigned add-ons can be allowed.
 
-## How it differs from the original sketch (matched to the server code)
-| Sketch | This server |
-|---|---|
-| `POST /api/downloads` | `POST /api/v1/jobs` with `{url, kind, quality}` |
-| `Authorization: Bearer <token>` | HTTP Basic: `Authorization: Basic base64(":" + password)` (user name ignored) |
-| token in `storage.sync` | password in `storage.local`, so it is not uploaded to your browser account |
-| CORS | The server sends no CORS headers; the granted host permission is what makes calls work |
+## First run
+1. Click the toolbar icon, then **Open settings**.
+2. Enter your server address (for example `http://127.0.0.1:8000`) and password. Leave the password empty if your server has no login. It is the same value as `STASHD_PASSWORD`.
+3. Press **Save and test**, and allow the address when the browser asks. It asks for that one address only.
+4. Open a video page and press **Send to Stashd**.
 
-## Design notes
-- The page you're on is a **ticket**; its stub is the verdict (site name, "Channel" or "Not supported"). Sending dips the ticket and drops the new row into the queue.
-- Queue rows are flat with hairlines, not cards. The five-segment rail matches the web UI.
-- Progress uses `transform`, not width. Reduced-motion is respected, targets grow to 44px on touch, every icon-only button has a label, and errors appear next to the field that caused them.
-- Font: Schibsted Grotesk (variable, SIL OFL 1.1), bundled as `font.woff2` so nothing loads from the network.
+## Designs
+- **Classic** (default): soft teal, rounded cards, a perforated ticket for the current page.
+- **Consignment**: container blue and safety yellow, square freight-paperwork look.
+
+Pick one when building. See [DEV.md](DEV.md).
+
+## Privacy
+No analytics, ads, tracking or crash reports. Page addresses go only to the server you enter. Settings stay on your device and are never synced. Details and the reason for each permission are in [PRIVACY.md](PRIVACY.md).
+
+If your server is not on `localhost` or a trusted network, use HTTPS or a VPN: with plain HTTP your password and links travel unencrypted.
+
+## Build it yourself, contribute
+See [DEV.md](DEV.md) for building, tests, and the GitHub Actions auto-build and release process.
+
+## Licence
+MIT, see [LICENSE](LICENSE). Bundled fonts (Schibsted Grotesk, and Anton in the Consignment design) are under the SIL Open Font License 1.1; their licences are in `src/licenses/` and `themes/consignment/licenses/`.

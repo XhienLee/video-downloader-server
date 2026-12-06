@@ -19,6 +19,11 @@ function step(list, kind, title, detail) {
 }
 function paintDefaults(c) {
   for (const id of ["kind", "vq", "aq"]) document.querySelectorAll(`#${id} button`).forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.v === c[id])));
+  document.querySelectorAll("#notify button").forEach((b) => b.setAttribute("aria-pressed", String((b.dataset.v === "on") === !!c.notify)));
+  const xs = $("#xs"); xs.replaceChildren();
+  for (const [v, label] of Stashd.EXTRAS) {
+    const b = document.createElement("button"); b.type = "button"; b.dataset.v = v; b.textContent = label; b.setAttribute("aria-pressed", String(c.extras.includes(v))); xs.append(b);
+  }
 }
 async function load() {
   const c = await Stashd.getCfg();
@@ -77,7 +82,22 @@ $("#forget").onclick = async () => {
 };
 
 document.addEventListener("click", async (e) => {
-  const b = e.target.closest(".seg button"); if (!b) return;
+  const x = e.target.closest("#xs button");
+  if (x) {
+    const c = await Stashd.getCfg(), set = new Set(c.extras); set.has(x.dataset.v) ? set.delete(x.dataset.v) : set.add(x.dataset.v);
+    await Stashd.setCfg({ extras: [...set] }); return paintDefaults(await Stashd.getCfg());
+  }
+  const n = e.target.closest("#notify button");
+  if (n) {
+    const err = $("#notify-e"); err.hidden = true;
+    if (n.dataset.v === "on") {
+      let ok = false;   // the permission prompt needs this click, so it is the first await
+      try { ok = await ext.permissions.request({ permissions: ["notifications"] }); } catch { /* refused */ }
+      if (!ok) { err.hidden = false; err.textContent = "Notifications were not allowed, so they stay off."; await Stashd.setCfg({ notify: false }); return paintDefaults(await Stashd.getCfg()); }
+    }
+    await Stashd.setCfg({ notify: n.dataset.v === "on" }); return paintDefaults(await Stashd.getCfg());
+  }
+  const b = e.target.closest(".seg button"); if (!b || !["kind", "vq", "aq"].includes(b.parentElement.id)) return;
   await Stashd.setCfg({ [b.parentElement.id]: b.dataset.v }); paintDefaults(await Stashd.getCfg());
 });
 load();

@@ -25,8 +25,9 @@
     <div class="tk-main">
       <img id="fav" alt="" hidden>
       <div class="tk-t">
+        <span class="cap">Page</span>
         <div id="ptitle" class="ptitle"></div>
-        <div id="phost" class="phost"></div>
+        <div class="from"><span class="cap">From</span><span id="phost" class="phost"></span></div>
       </div>
     </div>
     <div class="tk-stub" id="stub"><svg class="i" id="stub-i"><use href="icons.svg#check"/></svg><span id="stub-t"></span></div>
@@ -37,10 +38,26 @@
       <button data-v="video" aria-pressed="false">Video</button>
       <button data-v="audio" aria-pressed="false">Audio</button></div></div>
     <div><span class="lbl" id="l-q">Quality</span><div class="seg" id="qual" role="group" aria-labelledby="l-q"></div></div>
+    <div class="xrow"><span class="lbl" id="l-x">Also save</span><div class="chips" id="extras" role="group" aria-labelledby="l-x"></div></div>
   </div>
 
   <button id="go" class="btn primary wide big"><svg class="i" id="go-i"><use href="icons.svg#tray"/></svg><span id="golbl">Send to Stashd</span></button>
   <div id="msg" role="status" aria-live="polite"></div>
+
+  <section id="picker" class="picker" hidden aria-labelledby="pk-h">
+    <div class="pk-head">
+      <div class="pk-t"><h2 id="pk-h"></h2><span id="pk-sub"></span></div>
+      <div class="pk-tools"><button id="pk-new" class="btn sm quiet" type="button">All new</button><button id="pk-none" class="btn sm quiet" type="button">None</button></div>
+    </div>
+    <ul id="pk-list" class="pk-list"></ul>
+    <button id="pk-more" class="btn sm wide" type="button" hidden></button>
+  </section>
+
+  <section id="bulk" class="bulk" hidden aria-labelledby="bk-h">
+    <h2 id="bk-h"></h2>
+    <ul id="bk-list" class="bk-list"></ul>
+    <div class="bk-act"><button id="bk-go" class="btn tonal" type="button">Send all</button><button id="bk-no" class="btn quiet" type="button">Cancel</button></div>
+  </section>
 
   <section class="queue" aria-labelledby="qh">
     <div class="q-head"><h2 id="qh">Queue</h2><span id="qcount"></span></div>
@@ -49,7 +66,7 @@
   </section>
 </main>
 
-<footer id="foot"><button id="open" class="btn quiet sm"><svg class="i"><use href="icons.svg#open"/></svg>Open Stashd</button><span class="kbd">Alt+Shift+S</span></footer>
+<footer id="foot"><div class="fl"><button id="open" class="btn quiet sm"><svg class="i"><use href="icons.svg#open"/></svg>Open Stashd</button><button id="tabs-btn" class="btn quiet sm" type="button"><svg class="i" aria-hidden="true"><use href="icons.svg#layers"/></svg>Send all tabs</button></div><span class="kbd">Alt+Shift+S</span></footer>
 <script src="api.js"></script>
 <script src="popup.js"></script>
 </body>

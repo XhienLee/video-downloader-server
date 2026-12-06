@@ -43,7 +43,17 @@
       <div><span class="lbl" id="l1">Save as</span><div class="seg" id="kind" role="group" aria-labelledby="l1"><button data-v="video" aria-pressed="false">Video</button><button data-v="audio" aria-pressed="false">Audio</button></div></div>
       <div><span class="lbl" id="l2">Video quality</span><div class="seg" id="vq" role="group" aria-labelledby="l2"><button data-v="1080p" aria-pressed="false">1080p</button><button data-v="720p" aria-pressed="false">720p</button><button data-v="480p" aria-pressed="false">480p</button></div></div>
       <div><span class="lbl" id="l3">Audio format</span><div class="seg" id="aq" role="group" aria-labelledby="l3"><button data-v="mp3" aria-pressed="false">MP3</button><button data-v="m4a" aria-pressed="false">M4A</button></div></div>
+      <div class="xwide"><span class="lbl" id="l4">Also save</span><div class="chips" id="xs" role="group" aria-labelledby="l4"></div></div>
     </div>
+  </section>
+
+  <section class="sec">
+    <h2>Finish notifications</h2>
+    <p class="help lead">Show a system notification when a download you sent is ready or has failed. It stays quiet while the popup is open. The extension checks every 30 seconds while something is downloading, so a notification can arrive up to 30 seconds late.</p>
+    <div class="defs">
+      <div><span class="lbl" id="l5">Notify me</span><div class="seg" id="notify" role="group" aria-labelledby="l5"><button data-v="on" aria-pressed="false">On</button><button data-v="off" aria-pressed="false">Off</button></div></div>
+    </div>
+    <p id="notify-e" class="ferr" role="alert" hidden></p>
   </section>
 </div>
 <script src="api.js"></script>

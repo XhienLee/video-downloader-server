@@ -1,0 +1,32 @@
+.wrap{max-width:40rem;margin:0 auto;padding:clamp(1.25rem,5vw,3rem) clamp(1rem,5vw,2rem)}
+header{display:flex;gap:1rem;align-items:center;margin-bottom:1.5rem;padding:1.25rem 1.4rem;background:var(--surface);border-radius:18px;box-shadow:var(--shadow)}
+.mark{display:grid;place-items:center;width:48px;height:48px;border-radius:14px;background:var(--brand);color:var(--brand-ink);flex:none}
+.mark .i{width:26px;height:26px;stroke-width:2.4}
+h1{font:800 clamp(1.4rem,4vw,1.8rem)/1.15 var(--font);letter-spacing:-.02em;margin:0 0 .35rem;text-wrap:balance}
+header p{margin:0;color:var(--ink2);max-width:46ch}
+.sec{padding:1.4rem 1.4rem;margin-bottom:1rem;background:var(--surface);border-radius:18px;box-shadow:var(--shadow)}
+h2{font:800 1.15rem/1.15 var(--font);letter-spacing:-.01em;margin:0 0 .5rem}
+.field{margin-bottom:1.4rem}
+label{display:block;font-weight:700;margin-bottom:.4rem}
+input[type=text],input[type=password]{width:100%;min-height:46px;padding:0 .9rem;border:1.5px solid var(--rule);border-radius:12px;background:var(--bg);transition:border-color .15s,box-shadow .15s}
+input:hover{border-color:var(--accent)}
+input:focus-visible{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+input[aria-invalid="true"]{border-color:var(--bad)}
+.pw{display:flex;gap:.4rem;align-items:center}
+.pw .btn.icon{min-height:46px;width:46px}
+.help{font-size:13.5px;color:var(--ink2);margin:.4rem 0 0;max-width:58ch}
+.help.lead{margin:0 0 1.2rem}
+code{font:inherit;font-weight:700;color:var(--ink)}
+.ferr{display:flex;gap:.4rem;align-items:flex-start;margin:.45rem 0 0;color:var(--bad);font-size:13.5px;font-weight:700}
+.ferr .i{width:16px;height:16px;margin-top:2px}
+.row{display:flex;gap:.6rem;flex-wrap:wrap}
+.big{min-height:48px;padding:0 1.4rem;font-size:15.5px}
+.steps{list-style:none;margin:1.4rem 0 0;padding:0;display:grid;gap:.1rem;border-top:1.5px solid var(--line)}
+.steps li{display:flex;gap:.7rem;align-items:flex-start;padding:.6rem 0;border-bottom:1.5px solid var(--line)}
+.steps .i{margin-top:2px;color:var(--ink2)}
+.steps li.ok .i{color:var(--ok)}.steps li.bad .i{color:var(--bad)}.steps li.neutral .i{color:var(--warn)}
+.steps b{display:block;font-weight:700}
+.steps span{display:block;font-size:13.5px;color:var(--ink2)}
+#warn{margin-top:.8rem}
+.defs{display:flex;gap:1.2rem 1.5rem;flex-wrap:wrap}
+.xwide{flex-basis:100%}

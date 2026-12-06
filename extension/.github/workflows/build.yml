@@ -1,0 +1,74 @@
+name: Build extension
+
+on:
+  push:
+    branches: [main, master]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      design:
+        description: Design
+        type: choice
+        options: [classic, consignment]
+        default: classic
+      version:
+        description: Version override (blank = keep the manifest's)
+        required: false
+      firefox_id:
+        description: Firefox add-on ID (blank = repo variable FIREFOX_ID, else placeholder)
+        required: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write   # only used to create a release on v* tags
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Work out build options
+        id: opt
+        env:
+          IN_DESIGN: ${{ inputs.design }}
+          IN_VERSION: ${{ inputs.version }}
+          IN_FFID: ${{ inputs.firefox_id }}
+          VAR_FFID: ${{ vars.FIREFOX_ID }}
+        run: |
+          design="${IN_DESIGN:-classic}"
+          version="$IN_VERSION"
+          # A tag like v0.3.2 sets the version.
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then version="${GITHUB_REF_NAME#v}"; fi
+          ffid="${IN_FFID:-$VAR_FFID}"
+          args=(--design "$design")
+          [ -n "$version" ] && args+=(--version "$version")
+          [ -n "$ffid" ] && args+=(--firefox-id "$ffid")
+          echo "args=${args[*]}" >> "$GITHUB_OUTPUT"
+
+      - name: Validate manifests
+        run: python build.py --check
+
+      - name: Build Chrome and Firefox packages
+        run: python build.py ${{ steps.opt.outputs.args }}
+
+      - name: Test against the mock server
+        run: |
+          pip install playwright
+          playwright install --with-deps chromium
+          python test/test_ext.py
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: stashd-sender-packages
+          path: dist/*.zip
+          if-no-files-found: error
+
+      - name: Publish a GitHub release (tags only)
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release create "$GITHUB_REF_NAME" dist/*.zip --title "$GITHUB_REF_NAME" --generate-notes
