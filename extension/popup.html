@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stashd Sender</title>
+<link rel="stylesheet" href="theme.css">
+<link rel="stylesheet" href="popup.css">
+</head>
+<body>
+<header>
+  <div class="brand"><span class="mark"><svg class="i"><use href="icons.svg#tray"/></svg></span><b>Stashd</b></div>
+  <span id="conn" class="conn" hidden><i class="dot"></i><span id="host"></span></span>
+  <button id="gear" class="btn quiet icon" title="Settings" aria-label="Settings"><svg class="i"><use href="icons.svg#sliders"/></svg></button>
+</header>
+
+<main id="setup" hidden>
+  <h1>Connect your server</h1>
+  <p>Add the address of your Stashd server once. After that, any video page is one click from your queue.</p>
+  <button id="open-settings" class="btn primary wide big">Open settings</button>
+</main>
+
+<main id="app" hidden>
+  <section id="ticket" class="ticket" aria-label="Current page">
+    <div class="tk-main">
+      <img id="fav" alt="" hidden>
+      <div class="tk-t">
+        <div id="ptitle" class="ptitle"></div>
+        <div id="phost" class="phost"></div>
+      </div>
+    </div>
+    <div class="tk-stub" id="stub"><svg class="i" id="stub-i"><use href="icons.svg#check"/></svg><span id="stub-t"></span></div>
+  </section>
+
+  <div id="opts" class="opts">
+    <div><span class="lbl" id="l-kind">Save as</span><div class="seg" id="kind" role="group" aria-labelledby="l-kind">
+      <button data-v="video" aria-pressed="false">Video</button>
+      <button data-v="audio" aria-pressed="false">Audio</button></div></div>
+    <div><span class="lbl" id="l-q">Quality</span><div class="seg" id="qual" role="group" aria-labelledby="l-q"></div></div>
+  </div>
+
+  <button id="go" class="btn primary wide big"><svg class="i" id="go-i"><use href="icons.svg#tray"/></svg><span id="golbl">Send to Stashd</span></button>
+  <div id="msg" role="status" aria-live="polite"></div>
+
+  <section class="queue" aria-labelledby="qh">
+    <div class="q-head"><h2 id="qh">Queue</h2><span id="qcount"></span></div>
+    <ul id="jobs" class="jobs"></ul>
+    <p id="empty" class="empty" hidden>Nothing queued. Open a video page and press Send.</p>
+  </section>
+</main>
+
+<footer id="foot"><button id="open" class="btn quiet sm"><svg class="i"><use href="icons.svg#open"/></svg>Open Stashd</button><span class="kbd">Alt+Shift+S</span></footer>
+<script src="api.js"></script>
+<script src="popup.js"></script>
+</body>
+</html>

@@ -1,0 +1,66 @@
+body{width:400px;max-height:600px;display:flex;flex-direction:column;overflow:hidden}
+header{display:flex;align-items:center;gap:.7rem;padding:.6rem .75rem .6rem 1rem}
+.brand{display:flex;align-items:center;gap:.55rem;font-size:16px;letter-spacing:-.015em}
+.mark{display:grid;place-items:center;width:26px;height:26px;border-radius:8px;background:var(--accent);color:var(--accent-ink)}
+.mark .i{width:16px;height:16px;stroke-width:2.2}
+.conn{margin-left:auto;display:flex;align-items:center;gap:.45rem;font-size:13px;color:var(--ink2);max-width:160px}
+.conn span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--ok);flex:none}
+.conn.bad{color:var(--bad)}.conn.bad .dot{background:var(--bad)}
+#gear{margin-left:0}.conn[hidden]+#gear{margin-left:auto}
+main{padding:.35rem 1rem 1rem;overflow-y:auto;display:flex;flex-direction:column;gap:1rem}
+#setup{padding-top:1rem;gap:.75rem}
+h1{font-size:20px;line-height:1.2;letter-spacing:-.02em;margin:0;text-wrap:balance}
+#setup p{margin:0 0 .5rem;color:var(--ink2);max-width:32ch}
+.wide{width:100%}.big{min-height:48px;font-size:15.5px;border-radius:12px}
+
+/* The ticket: the current page, with its verdict on the stub. */
+.ticket{--stub:92px;position:relative;display:grid;grid-template-columns:minmax(0,1fr) var(--stub);background:var(--surface);border:1px solid var(--line);border-radius:14px}
+.ticket::before,.ticket::after{content:"";position:absolute;right:calc(var(--stub) - 7px);width:14px;height:14px;border-radius:50%;background:var(--bg);border:1px solid var(--line)}
+.ticket::before{top:-7px;clip-path:inset(50% 0 0 0)}
+.ticket::after{bottom:-7px;clip-path:inset(0 0 50% 0)}
+.tk-main{display:flex;gap:.7rem;padding:.85rem .9rem;min-width:0}
+.tk-main img{width:20px;height:20px;border-radius:5px;margin-top:2px;flex:none}
+.tk-t{min-width:0}
+.ptitle{font-weight:650;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;text-wrap:balance}
+.phost{margin-top:.25rem;font-size:13px;color:var(--ink2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tk-stub{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.3rem;padding:.5rem;border-left:2px dashed var(--line);font-size:13px;font-weight:650;text-align:center;line-height:1.2;color:var(--accent)}
+.tk-stub .i{width:20px;height:20px;stroke-width:2.2}
+.ticket.no .tk-stub{color:var(--warn)}
+.ticket.no .ptitle{color:var(--ink2)}
+
+.opts{display:flex;gap:1rem;flex-wrap:wrap;justify-content:space-between}
+#go .i{width:20px;height:20px}
+#go.done{background:var(--ok);border-color:var(--ok);color:#fff}
+#msg:empty{display:none}
+
+.queue{border-top:1px solid var(--line);padding-top:.9rem}
+.q-head{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:.1rem}
+h2{font-size:15px;font-weight:700;margin:0;letter-spacing:-.01em}
+#qcount{font-size:13px;color:var(--ink2)}
+.jobs{list-style:none;margin:0;padding:0}
+.job{padding:.85rem 0;border-top:1px solid var(--line)}
+.job:first-child{border-top:0}
+.job.enter{animation:enter .55s var(--ease) both}
+@keyframes enter{from{opacity:0;transform:translateY(-14px)}}
+.j1{display:flex;gap:.7rem;align-items:flex-start}
+.jth{width:72px;aspect-ratio:16/9;object-fit:cover;border-radius:7px;background:var(--track);flex:none}
+.jt{min-width:0;flex:1}
+.jtitle{font-weight:650;font-size:14px;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.jsub{display:flex;gap:.45rem;align-items:center;margin-top:.3rem;font-size:13px;color:var(--ink2)}
+.pct{font-size:20px;font-weight:700;letter-spacing:-.02em;line-height:1}
+.pct small{font-size:12.5px;font-weight:600;color:var(--ink2);margin-left:.1rem}
+.rail{display:grid;grid-template-columns:repeat(5,1fr);gap:3px;margin:.65rem 0 .4rem}
+.rail i{display:block;height:5px;border-radius:3px;background:var(--track);overflow:hidden}
+.rail i b{display:block;height:100%;width:100%;background:var(--accent);transform:scaleX(0);transform-origin:left;transition:transform .45s var(--ease)}
+.rail i.done b{transform:scaleX(1)}
+.job.failed .rail i.cur b{background:var(--bad)}
+.stat{display:flex;justify-content:space-between;gap:.75rem;font-size:13px;color:var(--ink2)}
+.stat .now{color:var(--ink);font-weight:600}
+.acts{display:flex;gap:.4rem;margin-top:.65rem;justify-content:flex-end}
+.job .fail{margin-top:.6rem}
+.empty{margin:.6rem 0 0;color:var(--ink2);font-size:14px;max-width:34ch}
+footer{display:flex;justify-content:space-between;align-items:center;padding:.4rem .75rem;border-top:1px solid var(--line)}
+footer .btn{color:var(--accent);min-height:36px}
+.kbd{font-size:12.5px;color:var(--ink2)}
+.pct{font-variant-numeric:tabular-nums}

@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stashd Sender settings</title>
+<link rel="stylesheet" href="theme.css">
+<link rel="stylesheet" href="options.css">
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <span class="mark"><svg class="i"><use href="icons.svg#tray"/></svg></span>
+    <div><h1>Connect to your Stashd server</h1>
+    <p>The toolbar button sends the page you’re on to this server. Nothing goes anywhere else.</p></div>
+  </header>
+
+  <form id="form" class="sec" novalidate>
+    <div class="field">
+      <label for="server">Server address</label>
+      <input id="server" type="text" inputmode="url" placeholder="http://127.0.0.1:8000" autocomplete="off" spellcheck="false" aria-describedby="server-h server-e">
+      <p id="server-h" class="help">Where you open Stashd in your browser. Your browser will ask once to allow this address.</p>
+      <p id="server-e" class="ferr" role="alert" hidden></p>
+    </div>
+    <div class="field">
+      <label for="password">Password</label>
+      <div class="pw">
+        <input id="password" type="password" autocomplete="off" spellcheck="false" aria-describedby="pw-h pw-e">
+        <button type="button" id="peek" class="btn quiet icon" aria-label="Show password" aria-pressed="false"><svg class="i"><use href="icons.svg#eye"/></svg></button>
+      </div>
+      <p id="pw-h" class="help">Leave empty if Stashd has no login. Same value as <code>STASHD_PASSWORD</code>. Stored on this device only, never synced.</p>
+      <p id="pw-e" class="ferr" role="alert" hidden></p>
+    </div>
+    <div class="row"><button id="save" type="submit" class="btn primary big">Save and test</button><button id="forget" type="button" class="btn danger big">Forget this server</button></div>
+    <ol id="steps" class="steps" aria-live="polite" hidden></ol>
+    <div id="warn" role="status" hidden></div>
+  </form>
+
+  <section class="sec">
+    <h2>Right-click defaults</h2>
+    <p class="help lead">The popup lets you choose per send. The right-click menu sends straight away, so it uses these.</p>
+    <div class="defs">
+      <div><span class="lbl" id="l1">Save as</span><div class="seg" id="kind" role="group" aria-labelledby="l1"><button data-v="video" aria-pressed="false">Video</button><button data-v="audio" aria-pressed="false">Audio</button></div></div>
+      <div><span class="lbl" id="l2">Video quality</span><div class="seg" id="vq" role="group" aria-labelledby="l2"><button data-v="1080p" aria-pressed="false">1080p</button><button data-v="720p" aria-pressed="false">720p</button><button data-v="480p" aria-pressed="false">480p</button></div></div>
+      <div><span class="lbl" id="l3">Audio format</span><div class="seg" id="aq" role="group" aria-labelledby="l3"><button data-v="mp3" aria-pressed="false">MP3</button><button data-v="m4a" aria-pressed="false">M4A</button></div></div>
+    </div>
+  </section>
+</div>
+<script src="api.js"></script>
+<script src="options.js"></script>
+</body>
+</html>
