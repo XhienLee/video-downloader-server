@@ -97,7 +97,8 @@ All settings are environment variables or lines in `.env`. See `.env.example` fo
 | `STASHD_AUTO_DOWNLOAD_MAX` | 10 | Most new videos queued per check of one channel |
 | `STASHD_SUB_LANGS` | en | Languages for the Subtitles extra, comma separated (e.g. `en,es`; `en.*` for every English variant) |
 | `STASHD_AUTO_UPDATE` | 1 | Docker only: update yt-dlp on every container start |
-| `STASHD_TRUST_PROXY` | 0 | Use the proxy's `X-Forwarded-For` |
+| `STASHD_ALLOWED_HOSTS` | (empty) | Extra host names Stashd answers to, comma separated (e.g. `nas,stashd.lan`). `localhost` and IP addresses always work. See **Host and cross-site protection** |
+| `STASHD_TRUST_PROXY` | 0 | Use the proxy's `X-Forwarded-For`. Also turns the host and cross-site checks off (the proxy is trusted) |
 
 ## Project layout
 
@@ -107,6 +108,15 @@ stashd/           main.py (API), jobs.py (queue and workers), channels.py (chann
                   db.py, infra.py, security.py, errors.py, config.py, static/index.html (UI)
 tests/            pytest
 ```
+
+## Host and cross-site protection
+
+Even with no password, Stashd refuses two things a web page you visit could try against a server on your own machine:
+
+- **Unknown host names** (DNS rebinding). Open it as `http://localhost:8000`, by IP address, or add your own name to `STASHD_ALLOWED_HOSTS`. A request for any other name gets `403`.
+- **Cross-site changes.** A POST, PUT or DELETE whose `Origin` is another website gets `403`. The Stashd page itself, the browser extension, `curl` and other scripts (no `Origin`) are unaffected.
+
+Behind a reverse proxy (`STASHD_TRUST_PROXY=1`) both checks are off, because the proxy decides the public name. Keep the password or the proxy's own authentication on in that case. `/healthz` and `/readyz` are never checked.
 
 ## Password
 

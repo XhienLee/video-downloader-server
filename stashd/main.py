@@ -19,6 +19,7 @@ from .db import Repo
 from .engine import make_engine
 from .errors import AppError
 from .gate import PasswordGate
+from .hostguard import HostGuard
 from .infra import EventBus, Health, LocalStorage, cookie_days_left, image_mime, zip_stream
 from .jobs import JobService
 from .security import SITES, RateLimiter
@@ -69,6 +70,9 @@ def throttle(request: Request):
 
 
 app.add_middleware(PasswordGate, password=lambda: S.password, client_ip=client_ip)
+# Added last, so it runs first: an unknown Host or a cross-site POST is refused before the password check.
+# Off behind a trusted reverse proxy, where the public name and Host rewriting are the proxy's business.
+app.add_middleware(HostGuard, allowed=lambda: S.allowed_hosts, enabled=lambda: not S.trust_proxy)
 
 
 def not_found():

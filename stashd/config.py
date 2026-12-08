@@ -21,6 +21,7 @@ class Settings:
     probe_ttl_s: int = _i("STASHD_PROBE_TTL", 300)
     rate_per_min: int = _i("STASHD_RATE_PER_MIN", 30)
     trust_proxy: bool = os.getenv("STASHD_TRUST_PROXY", "0") == "1"  # read client IP from the last X-Forwarded-For hop
+    allowed_hosts: tuple = tuple(h.strip().lower() for h in os.getenv("STASHD_ALLOWED_HOSTS", "").split(",") if h.strip())  # extra host names Stashd answers to (localhost and IP addresses always work)
     min_free_mb: int = _i("STASHD_MIN_FREE_MB", 1024)
     max_active_jobs: int = _i("STASHD_MAX_ACTIVE_JOBS", 100)
     export_dir: str = os.getenv("STASHD_EXPORT_DIR", "")  # if set, finished files are also copied to <dir>/<Site>/<uploader>/
