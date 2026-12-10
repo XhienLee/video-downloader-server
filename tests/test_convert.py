@@ -4,7 +4,7 @@ import subprocess
 
 import pytest
 
-from stashd.engine import to_h264, video_codec
+from stashd.engine import VIDEO_FORMAT, to_h264, video_codec, video_sort
 
 needs_ffmpeg = pytest.mark.skipif(not (shutil.which("ffmpeg") and shutil.which("ffprobe")), reason="ffmpeg not installed")
 
@@ -42,8 +42,7 @@ def _pick(formats, quality):
             "formats": [{"url": f"https://x/{f[0]}", "format_id": f[0], "width": f[1], "height": f[2], "vcodec": f[3],
                          "acodec": "none", "ext": "mp4", "tbr": f[4], "protocol": "https"} for f in formats]
             + [{"url": "https://x/a", "format_id": "a", "vcodec": "none", "acodec": "mp4a.40.2", "ext": "m4a", "tbr": 128, "protocol": "https"}]}
-    o = {"format": "bv*[vcodec^=avc1]+ba[ext=m4a]/bv*+ba/b", "format_sort": [f"res:{h}", "vcodec:h264", "acodec:aac"],
-         "quiet": True, "simulate": True}
+    o = {"format": VIDEO_FORMAT, "format_sort": video_sort(h), "quiet": True, "simulate": True}
     with yt_dlp.YoutubeDL(o) as y:
         return y.process_ie_result(info, download=False)["format_id"]
 
@@ -59,3 +58,15 @@ def test_h264_wins_at_the_same_quality():
             ("avc720", 1280, 720, "avc1", 2000)]
     assert _pick(fmts, "1080p") == "avc+a"
     assert _pick(fmts, "720p") == "avc720+a"
+
+
+def test_low_quality_h264_does_not_beat_a_better_codec():
+    # vertical video: only a 360p H.264 exists next to a 720p AV1 file; the user asked for 720p
+    fmts = [("avc360", 360, 640, "avc1", 400), ("av720", 720, 1280, "av01", 1500)]
+    assert _pick(fmts, "720p") == "av720+a"
+
+
+def test_requested_quality_beats_codec_preference():
+    # H.264 only exists at 1080p, VP9 at 720p; asking for 720p must not return the 1080p file
+    fmts = [("avc1080", 1920, 1080, "avc1", 4000), ("vp720", 1280, 720, "vp09", 1500)]
+    assert _pick(fmts, "720p") == "vp720+a"

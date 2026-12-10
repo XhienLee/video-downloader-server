@@ -137,6 +137,13 @@ def to_h264(path: Path, on_stage: StageCb, cancelled: CancelCb) -> None:
         tmp.unlink(missing_ok=True)
 
 
+VIDEO_FORMAT = "bv*+ba/b"  # no codec filter here: a filter would override the quality the user picked
+
+
+def video_sort(height):
+    return [f"res:{height}", "vcodec:h264", "acodec:aac"]
+
+
 class YtDlpEngine:
     name = "yt-dlp"
 
@@ -295,10 +302,10 @@ class YtDlpEngine:
              "progress_hooks": [hook], "postprocessor_hooks": [pp_hook]}
         if req.kind == "video":
             h = int(req.quality.rstrip("p"))
-            # prefer H.264 + AAC (plays on phones, TVs and Telegram), then take whatever exists.
             # "res" is the shorter side, so a 720x1280 vertical video counts as 720p (a height filter would skip it).
-            o["format"] = "bv*[vcodec^=avc1]+ba[ext=m4a]/bv*+ba/b"
-            o["format_sort"] = [f"res:{h}", "vcodec:h264", "acodec:aac"]
+            # H.264 + AAC only wins ties at that quality; anything else is converted to H.264 afterwards.
+            o["format"] = VIDEO_FORMAT
+            o["format_sort"] = video_sort(h)
             o["merge_output_format"] = "mp4"
             o["postprocessor_args"] = {"merger+ffmpeg_o": ["-movflags", "+faststart"]}  # lets the file stream before it is fully loaded
         else:
