@@ -2,9 +2,10 @@
 
 The Content-Security-Policy only allows scripts and styles from Stashd itself, so a script injected through a video
 title or channel name could not run even if the page failed to escape it once. Thumbnails of a link you have just
-checked come straight from the platform over https, hence img-src https:. The page's font comes from Google Fonts, so exactly those two hosts are allowed."""
-CSP = ("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' https: data: blob:; "
-       "font-src 'self' data: https://fonts.gstatic.com; connect-src 'self'; media-src 'self' blob:; object-src 'none'; base-uri 'none'; "
+checked come straight from the platform over https, hence img-src https:. The font is served by Stashd itself (static/fonts), so the page makes no
+request to Google or any other font host."""
+CSP = ("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data: blob:; "
+       "font-src 'self'; connect-src 'self'; media-src 'self' blob:; object-src 'none'; base-uri 'none'; "
        "form-action 'self'; frame-ancestors 'none'")
 HEADERS = ((b"content-security-policy", CSP.encode()), (b"x-content-type-options", b"nosniff"), (b"x-frame-options", b"DENY"))
 

@@ -1,0 +1,6 @@
+# Shell scripts run inside Linux containers: keep LF even on a Windows checkout,
+# or "#!/bin/sh\r" makes Docker fail with "exec ./docker-entrypoint.sh: no such file or directory".
+*.sh text eol=lf
+Dockerfile text eol=lf
+*.woff2 binary
+*.png binary

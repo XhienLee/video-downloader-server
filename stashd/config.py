@@ -32,6 +32,7 @@ class Settings:
     allow_any_site: bool = os.getenv("STASHD_ALLOW_ANY_SITE", "0") == "1"  # accept links from sites outside the four named ones
     auto_refresh_min: int = _i("STASHD_AUTO_REFRESH_MINUTES", 180)  # how often followed channels are checked; 0 turns it off
     auto_download_max: int = _i("STASHD_AUTO_DOWNLOAD_MAX", 10)  # most new videos queued per check of one channel
+    convert_h264: bool = os.getenv("STASHD_CONVERT_H264", "1") == "1"  # re-encode AV1/VP9 videos to H.264 so every player can open them
     sub_langs: str = os.getenv("STASHD_SUB_LANGS", "en")  # subtitle languages for the Subtitles extra, comma separated
     max_attempts: int = _i("STASHD_MAX_ATTEMPTS", 3)
     backoff_s: tuple = tuple(int(x) for x in os.getenv("STASHD_BACKOFF", "30,120,600").split(","))

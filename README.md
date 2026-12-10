@@ -106,6 +106,7 @@ All settings are environment variables or lines in `.env`. See `.env.example` fo
 | `STASHD_ALLOW_ANY_SITE` | 0 | `1` accepts links from any public site yt-dlp supports (see **Other sites**) |
 | `STASHD_AUTO_REFRESH_MINUTES` | 180 | How often followed channels are checked. 0 turns automatic checking off |
 | `STASHD_AUTO_DOWNLOAD_MAX` | 10 | Most new videos queued per check of one channel |
+| `STASHD_CONVERT_H264` | 1 | Re-encode videos that arrive as AV1 or VP9 (common on Facebook) to H.264, so Windows' player, older phones, TVs and Telegram can play them. Costs a few seconds of CPU per short video; `0` keeps the original file |
 | `STASHD_SUB_LANGS` | en | Languages for the Subtitles extra, comma separated (e.g. `en,es`; `en.*` for every English variant) |
 | `STASHD_AUTO_UPDATE` | 1 | Docker only: update yt-dlp on every container start |
 | `STASHD_ALLOWED_HOSTS` | (empty) | Extra host names Stashd answers to, comma separated (e.g. `nas,stashd.lan`). `localhost` and IP addresses always work. See **Host and cross-site protection** |
@@ -227,4 +228,4 @@ pip install -r requirements-dev.txt && pytest -q
 
 ## License
 
-[GNU AGPL-3.0](LICENSE), Copyright (c) 2026 XhienLee. You may use and modify it, but if you share a modified version, or run one as a network service for other people, you must offer its source under the same license. Third-party components (yt-dlp, FastAPI, python-telegram-bot and others) keep their own licenses.
+[GNU AGPL-3.0](LICENSE), Copyright (c) 2026 XhienLee. You may use and modify it, but if you share a modified version, or run one as a network service for other people, you must offer its source under the same license. Third-party components (yt-dlp, FastAPI, python-telegram-bot and others) keep their own licenses. The bundled Schibsted Grotesk font (`stashd/static/fonts/`) is under the SIL Open Font License 1.1, in `stashd/static/fonts/OFL.txt`.
