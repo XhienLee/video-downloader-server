@@ -18,7 +18,7 @@ ENV STASHD_DATA=/data PYTHONUNBUFFERED=1 HOME=/home/stashd
 VOLUME /data
 USER stashd
 EXPOSE 8000
-HEALTHCHECK --interval=30s --timeout=5s CMD python -c "import urllib.request as u;u.urlopen('http://localhost:8000/healthz')"
+HEALTHCHECK --interval=30s --timeout=5s CMD python -I -c "import urllib.request as u;u.urlopen('http://localhost:8000/healthz')"
 ENTRYPOINT ["./docker-entrypoint.sh"]
 # One process on purpose: the queue, workers and rate limiter live in memory. Do not add --workers.
 CMD ["python", "app.py", "--host", "0.0.0.0"]

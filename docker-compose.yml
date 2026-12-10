@@ -6,3 +6,7 @@ services:
     volumes:
       - ./data:/data        # database, files, and cookies/ (one Netscape file per site)
     restart: unless-stopped
+    # The container already runs as an unprivileged user; these two settings also remove every Linux capability and
+    # stop any program inside from gaining new privileges (setuid binaries), so a hacked download tool stays boxed in.
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
