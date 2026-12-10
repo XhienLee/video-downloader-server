@@ -1,3 +1,6 @@
+// A thumbnail that fails to load disappears instead of showing a broken-image icon. (An inline onerror= attribute
+// would be blocked by the Content-Security-Policy, and "error" events do not bubble, so listen in the capture phase.)
+document.addEventListener("error", (e) => { if (e.target.tagName === "IMG") e.target.remove(); }, true);
 const API="/api/v1";
 const STAGES=["Queued","Extracting","Downloading","Processing","Done"];
 const STAGE_IDX={queued:0,extracting:1,downloading:2,processing:3,done:4};
@@ -65,7 +68,7 @@ function renderPreview(){
   const opts=mode==="video"?cur.video_qualities:cur.audio_qualities;
   if(!opts.includes(qual))qual=opts[0];
   const est=cur.est_bytes?.[qual];
-  const th=cur.thumbnail&&/^https:/.test(cur.thumbnail)?`<img class="pth" src="${esc(cur.thumbnail)}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">`:"";
+  const th=cur.thumbnail&&/^https:/.test(cur.thumbnail)?`<img class="pth" src="${esc(cur.thumbnail)}" alt="" referrerpolicy="no-referrer">`:"";
   pv.innerHTML=`<div class="pv-head">${th}<div><h3>${esc(cur.title)}</h3><p class="meta">${esc(cur.site_name)}${cur.uploader?" · "+esc(cur.uploader):""}${cur.duration?" · "+dur(cur.duration):""}</p></div></div>
   <div class="opts">${seg("Type","l1",["video","audio"],mode,"mode")}${seg("Quality","l2",opts,qual,"q")}${xHtml()}
     <button class="btn primary" id="go">Download${est?" · about "+mb(est):""}</button></div>`;
@@ -133,7 +136,7 @@ function jobHtml(j){
     :["failed","cancelled","expired"].includes(j.state)?`<button class="btn sm" data-retry="${j.id}">Retry</button><button class="btn sm" data-del="${j.id}">Remove</button>`
     :`<button class="btn sm" data-cancel="${j.id}">Cancel</button>`;
   const e=j.error;
-  const th=j.thumb?`<img class="jth" src="${API}/jobs/${j.id}/thumb" alt="" loading="lazy" onerror="this.remove()">`:"";
+  const th=j.thumb?`<img class="jth" src="${API}/jobs/${j.id}/thumb" alt="" loading="lazy">`:"";
   return `<li class="job ${failed?"failed":""}"><div class="row1"><div class="jl">${th}<div><div class="t">${esc(j.title||"Fetching details…")}</div>
     <div class="s">${esc(j.site_name)} · ${esc(q_label(j.quality))}${xNames(j.extras)?" + "+esc(xNames(j.extras)):""}</div></div></div><div class="acts">${btns}</div></div>
     <div class="rail" aria-hidden="true">${rail}</div><div class="names" aria-hidden="true">${names}</div>
@@ -145,7 +148,7 @@ const TAG={new:["Not downloaded","new"],queued:["Queued","act"],extracting:["Sta
 const tagOf=v=>{let[t,c]=TAG[v.state]||TAG.new;if(v.state==="downloading")t+=" "+Math.round(v.percent)+"%";if(v.state==="done"&&v.kept)t+=" · saved";return[t,c]};
 function avHtml(c,big){
   const l=esc((c.name||"?").replace(/^@/,"").trim().charAt(0).toUpperCase()||"?");
-  const img=c.has_avatar?`<img src="${API}/channels/${c.id}/avatar?v=${Math.floor(c.updated_at)}" alt="" loading="lazy" onerror="this.remove()">`:"";
+  const img=c.has_avatar?`<img src="${API}/channels/${c.id}/avatar?v=${Math.floor(c.updated_at)}" alt="" loading="lazy">`:"";
   return `<span class="cav${big?" big":""}" style="--h:${hue(c.name)}"><span>${l}</span>${img}</span>`;
 }
 function route(){
@@ -186,7 +189,7 @@ function visible(){
   return chData.videos.filter(v=>!q||(v.title||"").toLowerCase().includes(q)).sort(by[$("#vsort").value]||by.new);
 }
 function vHtml(v){
-  const th=v.thumb?`<img src="${API}/channel-videos/${v.id}/thumb" alt="" loading="lazy" onerror="this.remove()">`:"";
+  const th=v.thumb?`<img src="${API}/channel-videos/${v.id}/thumb" alt="" loading="lazy">`:"";
   const meta=[fdate(v.upload_date),v.views!=null?nf.format(v.views)+" views":"",v.state==="done"&&v.size_bytes?mb(v.size_bytes):""].filter(Boolean).join(" · ");
   const on=sel.has(v.id);
   return `<label class="vc${on?" sel":""}" data-vid="${v.id}"><span class="vt">${th}<input type="checkbox" class="vck" data-vid="${v.id}"${on?" checked":""} aria-label="Select ${esc(v.title||"video")}">${v.duration?`<span class="vd">${dur(v.duration)}</span>`:""}<span class="vbar" hidden><b></b></span></span>

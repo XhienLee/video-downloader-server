@@ -226,7 +226,7 @@ class JobService:
             return
         site = job["site"]
         if not self.health.allow(site):
-            if time.time() - job["created_at"] > 3600:  # a paused platform gets an hour to recover; then give up
+            if time.time() - job["updated_at"] > 3600:  # a paused platform gets an hour to recover (counted from the last retry); then give up
                 self.repo.transition(jid, ("queued",), "failed", error_code="platform_degraded", finished_at=time.time())
                 self.emit(jid)
             else:
