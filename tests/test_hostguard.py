@@ -23,8 +23,10 @@ def make(allowed=(), enabled=True):
     return HostGuard(inner, lambda: allowed, lambda: enabled), seen
 
 
-async def call(guard, host="127.0.0.1:8000", method="GET", origin=None, path="/api/v1/jobs"):
+async def call(guard, host="127.0.0.1:8000", method="GET", origin=None, path="/api/v1/jobs", marked=False):
     headers = [(b"host", host.encode())] if host is not None else []
+    if marked:
+        headers.append((b"x-stashd-client", b"1"))
     if origin is not None:
         headers.append((b"origin", origin.encode()))
     out = []
@@ -57,6 +59,7 @@ def test_origin_allowed():
     h = "127.0.0.1:8000"
     assert origin_allowed("http://127.0.0.1:8000", h)
     assert origin_allowed("chrome-extension://abcdef", h) and origin_allowed("moz-extension://abc-123", h)
+    assert not origin_allowed("chrome-extension://abcdef", h, client_marked=False), "an extension must send the marker header"
     assert origin_allowed("http://nas:8000", "nas:8000")
     assert origin_allowed("http://nas", "other:1", {"nas"})
     for bad in ("null", "https://evil.example", "http://127.0.0.1:9999", "http://127.0.0.1", "ftp://127.0.0.1:8000", "garbage"):
@@ -83,9 +86,10 @@ def test_cross_site_post_refused():
     assert run(call(g, method="POST", origin="https://evil.example")) == 403
     assert run(call(g, method="DELETE", origin="null")) == 403
     assert run(call(g, method="POST", origin="http://127.0.0.1:8000")) == 200
-    assert run(call(g, method="POST", origin="chrome-extension://abcdef")) == 200
+    assert run(call(g, method="POST", origin="chrome-extension://abcdef", marked=True)) == 200
+    assert run(call(g, method="POST", origin="chrome-extension://abcdef")) == 403, "an extension without the marker header is refused"
     assert run(call(g, method="POST")) == 200  # curl: no Origin
-    assert len(seen) == 3
+    assert len(seen) == 3  # same-origin, extension with marker, curl
 
 
 def test_reads_with_foreign_origin_pass_the_origin_check():
@@ -98,3 +102,24 @@ def test_health_paths_open_and_proxy_mode_off():
     assert run(call(g, host="evil.example", path="/healthz")) == 200
     g, _ = make(enabled=False)
     assert run(call(g, host="evil.example", method="POST", origin="https://evil.example")) == 200
+
+
+def test_security_headers_on_every_response():
+    from stashd.headers import SecurityHeaders
+
+    async def inner(scope, receive, send):
+        await send({"type": "http.response.start", "status": 200, "headers": [(b"content-type", b"text/plain")]})
+        await send({"type": "http.response.body", "body": b"ok"})
+
+    out = []
+
+    async def send(m):
+        out.append(m)
+
+    async def receive():
+        return {"type": "http.request"}
+
+    run(SecurityHeaders(inner)({"type": "http", "method": "GET", "path": "/", "headers": []}, receive, send))
+    h = dict(out[0]["headers"])
+    assert b"script-src 'self'" in h[b"content-security-policy"] and b"frame-ancestors 'none'" in h[b"content-security-policy"]
+    assert h[b"x-content-type-options"] == b"nosniff" and h[b"content-type"] == b"text/plain"

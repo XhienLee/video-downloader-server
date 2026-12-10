@@ -28,7 +28,12 @@ def test_validate_url():
 
 def test_classify():
     assert classify(Exception("Sign in to confirm you’re not a bot")).code == "bot_check"
-    assert classify(Exception("ERROR: Private video. Sign in if you've been granted access")).code == "login_required"  # ambiguous text -> login hint
+    assert classify(Exception("ERROR: Private video. Sign in if you've been granted access")).code == "private_or_removed"
+    assert classify(Exception("Sign in to view this post. Use --cookies-from-browser or --cookies for the authentication")).code == "login_required"
+    assert classify(Exception("video does not pass filter (duration<=3600), skipping")).code == "too_long"
+    assert classify(Exception("Unable to download webpage: the cookies banner took too long")).code != "login_required"
+    assert classify(Exception("Failed to parse JSON")).code == "extractor_broken"
+    assert classify(Exception("Unexpected duration value in the response header")).code != "too_long"
     assert classify(Exception("HTTP Error 429: Too Many Requests")).code == "rate_limited"
     assert classify(Exception("boom")).code == "unknown"
 
@@ -76,3 +81,73 @@ def test_pipeline():
 
 if __name__ == "__main__":
     test_validate_url(); test_classify(); test_pipeline(); print("ok")
+
+
+async def _paused_and_busy():
+    d = Path(tempfile.mkdtemp())
+    s = replace(Settings(), data_dir=d, workers=2, min_interval_s=0.0, per_site_concurrency=1, retention_days=7)
+    repo, bus = Repo(s.db_path), EventBus()
+    health = Health()
+    svc = JobService(s, repo, DemoEngine(s), LocalStorage(s.files_dir), bus, health)
+    await svc.start()
+    try:
+        # a site at its limit must not hold a worker: another site's job still runs
+        await svc.sems["youtube"].acquire()
+        a, _ = svc.submit("https://www.youtube.com/watch?v=aaaaaaaaaaa", "video", "720p")
+        b, _ = svc.submit("https://www.tiktok.com/@maker/video/1234567890", "video", "720p")
+        for _ in range(100):
+            await asyncio.sleep(0.1)
+            if repo.get(b["id"])["state"] == "done":
+                break
+        assert repo.get(b["id"])["state"] == "done", "a busy platform blocked the other one"
+        assert repo.get(a["id"])["state"] == "queued"
+        svc.sems["youtube"].release()
+        for _ in range(100):
+            await asyncio.sleep(0.1)
+            if repo.get(a["id"])["state"] == "done":
+                break
+        assert repo.get(a["id"])["state"] == "done"
+        # a paused platform makes jobs wait; they are not failed for good
+        for _ in range(10):
+            health.record("instagram", "rate_limited")
+        assert health.is_open("instagram") and health.remaining("instagram") > 0
+        c, _ = svc.submit("https://www.instagram.com/reel/abcdefghijk/", "video", "720p")
+        await asyncio.sleep(0.5)
+        assert repo.get(c["id"])["state"] == "queued", "a paused platform failed the job instead of waiting"
+    finally:
+        await svc.stop()
+
+
+def test_busy_and_paused_sites_do_not_stall_or_fail():
+    asyncio.run(_paused_and_busy())
+
+
+def test_export_claimed_once():
+    d = Path(tempfile.mkdtemp())
+    repo = Repo(d / "db.sqlite")
+    now = 1.0
+    repo.insert(id="a" * 32, url="u", canonical_url="u", site="youtube", kind="video", quality="720p", request_hash="h",
+                state="done", stage="done", created_at=now, updated_at=now)
+    assert repo.claim_export("a" * 32) is True
+    assert repo.claim_export("a" * 32) is False
+
+
+async def _retry_wait_survives_restart():
+    d = Path(tempfile.mkdtemp())
+    s = replace(Settings(), data_dir=d, workers=1, min_interval_s=0.0, retention_days=7)
+    repo = Repo(s.db_path)
+    import time as _t
+    now = _t.time()
+    repo.insert(id="b" * 32, url="u", canonical_url="https://www.youtube.com/watch?v=aaaaaaaaaaa", site="youtube", kind="video",
+                quality="720p", request_hash="h", state="queued", stage="queued", created_at=now, updated_at=now, retry_at=now + 3600)
+    svc = JobService(s, repo, DemoEngine(s), LocalStorage(s.files_dir), EventBus(), Health())
+    await svc.start()
+    try:
+        await asyncio.sleep(0.5)
+        assert repo.get("b" * 32)["state"] == "queued", "a retry waiting out its backoff ran at once after a restart"
+    finally:
+        await svc.stop()
+
+
+def test_retry_backoff_survives_a_restart():
+    asyncio.run(_retry_wait_survives_restart())

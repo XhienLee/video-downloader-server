@@ -19,6 +19,7 @@ from .db import Repo
 from .engine import make_engine
 from .errors import AppError
 from .gate import PasswordGate
+from .headers import SecurityHeaders
 from .hostguard import HostGuard
 from .infra import EventBus, Health, LocalStorage, cookie_days_left, image_mime, zip_stream
 from .jobs import JobService
@@ -73,6 +74,7 @@ app.add_middleware(PasswordGate, password=lambda: S.password, client_ip=client_i
 # Added last, so it runs first: an unknown Host or a cross-site POST is refused before the password check.
 # Off behind a trusted reverse proxy, where the public name and Host rewriting are the proxy's business.
 app.add_middleware(HostGuard, allowed=lambda: S.allowed_hosts, enabled=lambda: not S.trust_proxy)
+app.add_middleware(SecurityHeaders)  # outermost: also on refusals
 
 
 def not_found():
@@ -162,7 +164,8 @@ def channel_gone():
 def _image(path: Path, ident: str):
     if not re.fullmatch(r"[0-9a-f]{32}", ident) or not path.is_file():
         return not_found()
-    mime = image_mime(path.read_bytes()[:12])
+    with path.open("rb") as f:
+        mime = image_mime(f.read(12))
     if not mime:
         return not_found()
     return FileResponse(path, media_type=mime, headers={"Cache-Control": "private, max-age=86400"})
@@ -251,7 +254,8 @@ async def job_thumb(jid: str):
     p = S.thumbs_dir / f"{jid}.img"
     if not re.fullmatch(r"[0-9a-f]{32}", jid) or not p.is_file():
         return not_found()
-    mime = image_mime(p.read_bytes()[:12])
+    with p.open("rb") as f:
+        mime = image_mime(f.read(12))
     if not mime:
         return not_found()
     return FileResponse(p, media_type=mime, headers={"Cache-Control": "private, max-age=86400"})

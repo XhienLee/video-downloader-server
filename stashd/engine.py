@@ -249,8 +249,10 @@ class YtDlpEngine:
              "progress_hooks": [hook], "postprocessor_hooks": [pp_hook]}
         if req.kind == "video":
             h = int(req.quality.rstrip("p"))
-            o["format"] = f"bv*[height<={h}]+ba/b[height<={h}]/b"
+            # prefer H.264 + AAC (plays on phones, TVs and Telegram), then take whatever exists
+            o["format"] = (f"bv*[height<={h}][vcodec^=avc1]+ba[ext=m4a]/bv*[height<={h}]+ba/b[height<={h}]/b")
             o["merge_output_format"] = "mp4"
+            o["postprocessor_args"] = {"merger+ffmpeg_o": ["-movflags", "+faststart"]}  # lets the file stream before it is fully loaded
         else:
             o["format"] = "ba/b"
             o["postprocessors"] = [{"key": "FFmpegExtractAudio", "preferredcodec": req.quality, "preferredquality": "192"}]

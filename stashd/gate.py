@@ -41,9 +41,11 @@ class PasswordGate:
             return await self.app(scope, receive, send)
         headers = dict(scope["headers"])
         given = headers.get(b"authorization", b"").decode("latin-1")
+        ip = self.client_ip((scope.get("client") or (None,))[0], headers.get(b"x-forwarded-for", b"").decode("latin-1") or None)
+        if self.wrong.blocked(ip):  # locked out: refuse before checking, or a lucky guess would still get in
+            return await _reply(send, 429, "Too many wrong passwords. Wait a minute and try again.")
         if password_ok(given, pw):
             return await self.app(scope, receive, send)
-        ip = self.client_ip((scope.get("client") or (None,))[0], headers.get(b"x-forwarded-for", b"").decode("latin-1") or None)
-        if given and not self.wrong.allow(ip):
-            return await _reply(send, 429, "Too many wrong passwords. Wait a minute and try again.")
+        if given:
+            self.wrong.allow(ip)  # count this wrong try
         await _reply(send, 401, "Password required", ((b"www-authenticate", b'Basic realm="Stashd", charset="UTF-8"'),))
