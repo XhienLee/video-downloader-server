@@ -27,7 +27,7 @@ function paintDefaults(c) {
 }
 async function load() {
   const c = await Stashd.getCfg();
-  $("#server").value = c.server; $("#password").value = c.password; paintDefaults(c);
+  $("#server").value = c.server; $("#password").value = c.password; $("#rememberpw").checked = c.rememberPw !== false; paintDefaults(c);
 }
 
 $("#peek").onclick = () => {
@@ -76,6 +76,7 @@ $("#forget").onclick = async () => {
   const c = await Stashd.getCfg();
   if (c.server) { try { await ext.permissions.remove({ origins: [Stashd.originPattern(c.server)] }); } catch { /* already gone */ } }
   await ext.storage.local.remove(["server", "password"]);
+  try { await ext.storage.session?.remove("password"); } catch { /* none */ }
   $("#server").value = ""; $("#password").value = ""; fieldError("server", ""); fieldError("pw", "");
   $("#steps").replaceChildren(); $("#steps").hidden = false;
   step($("#steps"), "neutral", "Server and password removed from this browser");
@@ -101,3 +102,5 @@ document.addEventListener("click", async (e) => {
   await Stashd.setCfg({ [b.parentElement.id]: b.dataset.v }); paintDefaults(await Stashd.getCfg());
 });
 load();
+
+$("#rememberpw").addEventListener("change", (e) => Stashd.setCfg({ rememberPw: e.target.checked }));   // moves the saved password between disk and this browser session

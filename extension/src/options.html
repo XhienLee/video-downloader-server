@@ -29,6 +29,8 @@
         <button type="button" id="peek" class="btn quiet icon" aria-label="Show password" aria-pressed="false"><svg class="i"><use href="icons.svg#eye"/></svg></button>
       </div>
       <p id="pw-h" class="help">Leave empty if Stashd has no login. Same value as <code>STASHD_PASSWORD</code>. Stored on this device only, never synced.</p>
+      <label class="help" style="display:flex;gap:.5rem;align-items:center;margin-top:.4rem"><input type="checkbox" id="rememberpw" checked> Remember the password on this device</label>
+      <p class="help">Turn it off to keep the password only until the browser closes; you type it again next time.</p>
       <p id="pw-e" class="ferr" role="alert" hidden></p>
     </div>
     <div class="row"><button id="save" type="submit" class="btn primary big">Save and test</button><button id="forget" type="button" class="btn danger big">Forget this server</button></div>

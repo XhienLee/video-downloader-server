@@ -7,6 +7,7 @@ const QUALS = { video: [["1080p", "1080p"], ["720p", "720p"], ["480p", "480p"]],
 const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const state = { cfg: null, tab: null, page: null, busy: false, allowAny: false, picker: null, bulk: null, errShown: false };
 const byId = new Map(), rows = new Map(), thumbs = new Map(), vthumbs = new Map();
+addEventListener("pagehide", () => { for (const m of [thumbs, vthumbs]) for (const u of m.values()) if (u) URL.revokeObjectURL(u); });   // free the thumbnail images
 let fresh = null, resetTimer = 0, pickObserver = null;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -306,6 +307,12 @@ async function refreshTab(first) {
   try { [tab] = await ext.tabs.query({ active: true, currentWindow: true }); } catch { return; }
   const old = state.tab;
   if (!first && old && tab && old.id === tab.id && old.url === tab.url && old.title === tab.title) return;
+  if (!first && old && tab && tab.url === undefined && old.id !== tab.id) {
+    // Without the "tabs" permission the browser hides the address of a tab you switch to while this popup is open.
+    state.tab = tab; state.page = Stashd.classify("", state.allowAny); paintPage();
+    note("Reopen this popup on this tab to send it.");
+    return;
+  }
   const moved = first || !old || !tab || old.id !== tab.id || old.url !== tab.url;
   state.tab = tab; state.page = Stashd.classify(tab?.url || "", state.allowAny);
   if (moved && !first) note("");

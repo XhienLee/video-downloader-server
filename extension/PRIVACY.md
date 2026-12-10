@@ -21,7 +21,7 @@ Stashd Sender sends web page addresses to **a Stashd server that you run and ent
 | `contextMenus` | The right-click "Send to Stashd" items. |
 | `alarms` | Check progress every 30 seconds while a download is running, for the toolbar badge and finish notifications. |
 | `downloads` | The "Save file" and "Save ZIP" buttons copy a finished file from your server to your computer. |
-| Server address (optional host permission) | You approve one address, your own server, when you save settings. Nothing else can be reached. |
+| Server address (optional host permission) | You approve one server, your own, when you save settings. Browsers cannot limit this to a single port, so the permission covers every port on that one host. Nothing else can be reached, and the extension only ever contacts the address you entered. |
 | `tabs` (optional) | Requested only when you press "Send all tabs", to list the tabs in the current window. |
 | `notifications` (optional) | Requested only when you switch finish notifications on. |
 

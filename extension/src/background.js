@@ -48,7 +48,9 @@ if (ext.permissions.onAdded) ext.permissions.onAdded.addListener(bindNotificatio
 async function quickSend(url) {
   try {
     const cfg = await Stashd.getCfg();
-    const c = Stashd.classify(url, true);
+    let allowAny = false;
+    try { allowAny = !!(await Stashd.system()).allow_any_site; } catch { /* server away: the send below reports it */ }
+    const c = Stashd.classify(url, allowAny);
     if (c.type === "none" || c.type === "unsupported") throw new Stashd.StashdError({ title: "Not a supported page", message: "Stashd takes YouTube, TikTok, Instagram and Facebook links." });
     const kind = cfg.kind, quality = kind === "audio" ? cfg.aq : cfg.vq;
     if (c.type === "channel") await Stashd.addChannel(url);
@@ -89,9 +91,9 @@ async function announce(jobs, cfg) {
 }
 
 async function poll() {
-  let active = 0;
+  let active = 0, cfg = {};
   try {
-    const cfg = await Stashd.getCfg();
+    cfg = await Stashd.getCfg();
     if (cfg.server && (await Stashd.hasAccess(cfg.server))) {
       const jobs = await Stashd.listJobs();
       active = jobs.filter(Stashd.isActive).length;
@@ -101,5 +103,7 @@ async function poll() {
   await ext.action.setBadgeBackgroundColor({ color: "#0a6c78" });
   await ext.action.setBadgeText({ text: active ? String(active) : "" });
   await ext.action.setTitle({ title: active ? `Stashd: ${active} in progress` : "Send to Stashd" });
-  if (active) ext.alarms.create(POLL, { delayInMinutes: 0.5 }); else ext.alarms.clear(POLL);
+  if (active) ext.alarms.create(POLL, { delayInMinutes: 0.5 });
+  else if (cfg.notify) ext.alarms.create(POLL, { delayInMinutes: 5 });   // keep watching so jobs started elsewhere also notify
+  else ext.alarms.clear(POLL);
 }

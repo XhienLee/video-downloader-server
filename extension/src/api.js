@@ -3,7 +3,7 @@
 (function (g) {
   "use strict";
   const ext = g.browser || g.chrome;
-  const DEFAULTS = { server: "", password: "", kind: "video", vq: "1080p", aq: "mp3", extras: [], notify: false };
+  const DEFAULTS = { server: "", password: "", kind: "video", vq: "1080p", aq: "mp3", extras: [], notify: false, rememberPw: true };
   const EXTRAS = [["subs", "Subtitles"], ["thumb", "Thumbnail"], ["description", "Description"], ["meta", "Info"]];
   const SITES = [
     { id: "youtube", name: "YouTube", domains: ["youtube.com", "youtu.be", "youtube-nocookie.com"] },
@@ -18,13 +18,35 @@
     constructor(o) { super(o.message || o.title); Object.assign(this, o); }
   }
 
-  const getCfg = async () => ({ ...DEFAULTS, ...(await ext.storage.local.get(Object.keys(DEFAULTS))) });
-  const setCfg = (patch) => ext.storage.local.set(patch);
+  /* The password is kept on disk (storage.local) unless "Remember password" is off. Then it lives only in
+     storage.session, which the browser clears when it closes, so you type it again next time. */
+  const session = () => ext.storage.session || null;
+  async function getCfg() {
+    const local = await ext.storage.local.get(Object.keys(DEFAULTS));
+    let password = local.password || "";
+    if (!password && session()) { try { password = (await session().get("password")).password || ""; } catch { /* no session storage */ } }
+    return { ...DEFAULTS, ...local, password };
+  }
+  async function setCfg(patch) {
+    patch = { ...patch };
+    const cur = await getCfg();
+    const remember = "rememberPw" in patch ? patch.rememberPw !== false : cur.rememberPw !== false;
+    if ("password" in patch || "rememberPw" in patch) {
+      const pw = "password" in patch ? patch.password : cur.password;
+      delete patch.password;
+      if (remember || !session()) { patch.password = pw; if (session()) await session().remove("password"); }
+      else { await session().set({ password: pw }); await ext.storage.local.remove("password"); }
+    }
+    return ext.storage.local.set(patch);
+  }
+
+  // the whole host part (not just its start) must be localhost or a private address, so 10.example.com gets https
+  const PRIVATE_HOST = /^(localhost|127(\.\d+){3}|10(\.\d+){3}|192\.168(\.\d+){2}|172\.(1[6-9]|2\d|3[01])(\.\d+){2}|\[::1\])(:\d+)?(\/|$)/i;
 
   function normalizeServer(input) {
     let s = (input || "").trim();
     if (!s) throw new StashdError({ code: "bad_server", title: "Enter the server address", message: "For example http://127.0.0.1:8000" });
-    if (!/^https?:\/\//i.test(s)) s = (/^(localhost|127\.|192\.168\.|10\.|\[?::1)/.test(s) ? "http://" : "https://") + s;
+    if (!/^https?:\/\//i.test(s)) s = (PRIVATE_HOST.test(s) ? "http://" : "https://") + s;
     let u;
     try { u = new URL(s); } catch { throw new StashdError({ code: "bad_server", title: "That address doesn’t look right", message: "Use the form http://host:port" }); }
     return u.origin;
@@ -45,7 +67,7 @@
     if (!cfg.server) throw new StashdError({ code: "not_configured", title: "Not connected", message: "Add your server address in settings." });
     if (!(await hasAccess(cfg.server)))
       throw new StashdError({ code: "no_access", title: "Access not granted", message: `Allow the extension to talk to ${new URL(cfg.server).host} in settings.` });
-    const headers = {};
+    const headers = { "X-Stashd-Client": "sender" };   // tells the server this call comes from this extension, not another one
     if (body !== undefined) headers["Content-Type"] = "application/json";
     const auth = authHeader(cfg.password);
     if (auth) headers.Authorization = auth;

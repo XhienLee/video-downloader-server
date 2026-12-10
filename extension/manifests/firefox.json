@@ -19,7 +19,7 @@
   },
   "browser_specific_settings": {
     "gecko": {
-      "id": "stashd-sender@yourname.github.io",
+      "id": "stashd-sender@xhienlee.github.io",
       "strict_min_version": "128.0",
       "data_collection_permissions": { "required": ["none"] }
     }

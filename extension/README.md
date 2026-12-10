@@ -57,4 +57,4 @@ If your server is not on `localhost` or a trusted network, use HTTPS or a VPN: w
 See [DEV.md](DEV.md) for building, tests, and the GitHub Actions auto-build and release process.
 
 ## Licence
-MIT, see [LICENSE](LICENSE). Bundled fonts (Schibsted Grotesk, and Anton in the Consignment design) are under the SIL Open Font License 1.1; their licences are in `src/licenses/` and `themes/consignment/licenses/`.
+[GNU AGPL-3.0](LICENSE), Copyright (c) 2026 XhienLee. You may use and modify it, but if you share a modified version, or run one as a network service, you must offer its source under the same license. Bundled fonts (Schibsted Grotesk, and Anton in the Consignment design) are under the SIL Open Font License 1.1; their licences are in `src/licenses/` and `themes/consignment/licenses/`.

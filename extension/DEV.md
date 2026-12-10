@@ -71,7 +71,7 @@ Tags must look like `v1.2.3`. Browsers want a higher version number for every up
 If the release step fails with a permission error, open Settings → Actions → General → Workflow permissions and choose **Read and write permissions**.
 
 ### Firefox add-on ID
-Set the `id` in `manifests/firefox.json` once (for example `stashd-sender@yourname.github.io`) and never change it afterwards, because Firefox uses it to recognise updates and keep settings. Optionally, a repository variable named `FIREFOX_ID` (Settings → Secrets and variables → Actions → Variables) overrides it in CI builds.
+Set the `id` in `manifests/firefox.json` once (this repository uses `stashd-sender@xhienlee.github.io`) and never change it afterwards, because Firefox uses it to recognise updates and keep settings. Optionally, a repository variable named `FIREFOX_ID` (Settings → Secrets and variables → Actions → Variables) overrides it in CI builds.
 
 ### Build more than one design in CI
 CI builds the **classic** design. To build both, turn the job into a matrix over `design` (`classic`, `consignment`). `build.py` clears `dist/<browser>` before each build, so give each design its own output folder (`build.build(..., out="dist-consignment")` from Python).
