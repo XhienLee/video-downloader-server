@@ -9,11 +9,14 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY app.py .
 COPY stashd ./stashd
 COPY docker-entrypoint.sh .
-# The service runs as an unprivileged user. The entrypoint starts as root only to fix the owner of /data (a folder
-# Docker creates for a bind mount is owned by root), then drops to this user before anything else runs.
-RUN useradd --uid 10001 --create-home --home-dir /home/stashd --shell /usr/sbin/nologin stashd && chmod +x docker-entrypoint.sh
-ENV STASHD_DATA=/data PYTHONUNBUFFERED=1
+# Nothing in this image runs as root: not the app, not the health check, not `docker exec`.
+# /data is made here and owned by the service user, then declared a volume (a named volume inherits this owner).
+RUN useradd --uid 10001 --create-home --home-dir /home/stashd --shell /usr/sbin/nologin stashd \
+    && chmod +x docker-entrypoint.sh \
+    && mkdir -p /data && chown stashd:stashd /data
+ENV STASHD_DATA=/data PYTHONUNBUFFERED=1 HOME=/home/stashd
 VOLUME /data
+USER stashd
 EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=5s CMD python -c "import urllib.request as u;u.urlopen('http://localhost:8000/healthz')"
 ENTRYPOINT ["./docker-entrypoint.sh"]
