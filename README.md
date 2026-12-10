@@ -30,6 +30,13 @@ Use it only for content you own or have permission to save. Downloading from the
 - Light and dark themes: sun, monitor and moon icons in the header. The default is **System**, which follows your device and changes with it; the sun and moon icons override it.
 - A JSON API and server-sent events for your own tools.
 
+## Companion projects
+
+Both talk to Stashd's JSON API, so they need a running Stashd and work the same with or without a password.
+
+- **[stashd-extension](https://github.com/XhienLee/stashd-extension)** is a browser extension (Chrome, Edge, Brave, Firefox; Manifest V3). It sends the page you are on, or a channel's videos, to your Stashd server and shows a live download queue.
+- **[stashd-tg](https://github.com/XhienLee/stashd-tg)** is a private Telegram bot. Send it a link, pick a format, and it queues the job in Stashd, shows progress in one message, then sends the file (up to Telegram's 50 MB bot limit) or a link. It uses long polling, so it needs no public URL or open port, and it only answers the Telegram IDs you list in `ALLOWED_USERS`. Set `STASHD_PASSWORD` before using it. If the bot runs in the same Docker network, add its Stashd host name (for example `stashd`) to `STASHD_ALLOWED_HOSTS`, or the host check below returns `403`.
+
 ## Quick start (no Docker)
 
 You need Python 3.10+ and [ffmpeg](https://ffmpeg.org/download.html) on your PATH.
@@ -114,7 +121,7 @@ tests/            pytest
 Even with no password, Stashd refuses two things a web page you visit could try against a server on your own machine:
 
 - **Unknown host names** (DNS rebinding). Open it as `http://localhost:8000`, by IP address, or add your own name to `STASHD_ALLOWED_HOSTS`. A request for any other name gets `403`.
-- **Cross-site changes.** A POST, PUT or DELETE whose `Origin` is another website gets `403`. The Stashd page itself, the browser extension, `curl` and other scripts (no `Origin`) are unaffected.
+- **Cross-site changes.** A POST, PUT or DELETE whose `Origin` is another website gets `403`. The Stashd page itself, the [browser extension](https://github.com/XhienLee/stashd-extension), the [Telegram bot](https://github.com/XhienLee/stashd-tg), `curl` and other scripts (no `Origin`) are unaffected.
 
 Behind a reverse proxy (`STASHD_TRUST_PROXY=1`) both checks are off, because the proxy decides the public name. Keep the password or the proxy's own authentication on in that case. `/healthz` and `/readyz` are never checked.
 
