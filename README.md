@@ -53,7 +53,7 @@ python app.py
 ```
 
 Open http://127.0.0.1:8000. To reach it from other devices: `python app.py --host 0.0.0.0 --port 8000`
-(there is no login, so only do this on a network you trust). Stop with Ctrl+C.
+(there is no login unless you set `STASHD_PASSWORD`, so only do this on a network you trust). Stop with Ctrl+C.
 
 Want to look around without downloading anything? Run `STASHD_ENGINE=demo python app.py`.
 On Windows PowerShell: `$env:STASHD_ENGINE="demo"; python app.py`.
@@ -143,7 +143,7 @@ Set `STASHD_PASSWORD` in `.env` and restart. Every page, API call, file download
 
 yt-dlp supports well over a thousand sites. By default Stashd accepts only the four named ones. With `STASHD_ALLOW_ANY_SITE=1` it also accepts any other site, which is shown as **Other sites** (queue, statistics, export folder `Other sites/<uploader>`). Cookies for all of them go in one file, `data/cookies/other.txt`; cookies only apply to the domains written in the file.
 
-Before a link is accepted the address must be a normal public website name (not an IP address, a single-word name or a `.local`, `.internal` or `.lan` name) and every address it resolves to must be public, so the server can't be pointed at your router, your PC or a cloud metadata address. This is a best-effort check. A site that redirects to a private address after the check is not caught. There is no login, so anyone who can open this page could make the server fetch from any public site, and some sites need an extractor update or cookies to work. Turn this on only when the server is yours alone, or behind your own access control.
+Before a link is accepted the address must be a normal public website name (not an IP address, a single-word name or a `.local`, `.internal` or `.lan` name) and every address it resolves to must be public, so the server can't be pointed at your router, your PC or a cloud metadata address. This is a best-effort check. A site that redirects to a private address after the check is not caught. Unless you set `STASHD_PASSWORD`, there is no login, so anyone who can open this page could make the server fetch from any public site, and some sites need an extractor update or cookies to work. Turn this on only when the server is yours alone, or behind your own access control.
 
 ### Hardening Other sites
 
