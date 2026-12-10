@@ -66,6 +66,8 @@ docker compose up -d --build
 ```
 
 Open http://localhost:8000. Your data lives in `./data` (database, files, cookies).
+
+The container never runs as root: the app, the health check and `docker exec` all use user `10001`. On Windows and Mac (Docker Desktop) nothing more is needed. On Linux, make the data folder yours to give once before the first start: `mkdir -p data && sudo chown -R 10001:10001 data`. If you forget, the container stops with that exact command in its log.
 Logs: `docker compose logs -f`. Update: `docker compose restart` (it updates yt-dlp on start) or rebuild.
 
 ## Setup
