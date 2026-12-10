@@ -1,7 +1,10 @@
 """The only module that knows about yt-dlp. Everything else talks to the Engine interface,
 so a fallback provider (for example a Cobalt instance) can be added without touching the rest."""
 import logging
+import os
 import re
+import shutil
+import subprocess
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -89,6 +92,49 @@ def main_file(workdir: Path) -> Path:
     if not (media or files):
         raise AppError("too_large")
     return max(media or files, key=lambda p: p.stat().st_size)
+
+
+def video_codec(path: Path) -> Optional[str]:
+    """The codec of the first video stream (h264, av1, vp9...), or None if ffprobe is missing or finds none."""
+    if not shutil.which("ffprobe"):
+        return None
+    r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=codec_name",
+                        "-of", "csv=p=0", str(path)], capture_output=True, text=True, timeout=60)
+    return r.stdout.strip().splitlines()[0] if r.returncode == 0 and r.stdout.strip() else None
+
+
+def to_h264(path: Path, on_stage: StageCb, cancelled: CancelCb) -> None:
+    """Re-encode an AV1 or VP9 video to H.264 + AAC in place, so it plays on every phone, TV and player.
+    Keeps the original if ffmpeg is missing or fails: a file that plays in fewer places beats no file."""
+    codec = video_codec(path)
+    if codec in (None, "h264") or not shutil.which("ffmpeg"):
+        return
+    on_stage("processing")
+    tmp = path.with_name(path.stem + ".h264.temp")  # .temp is never picked up as the video or a sidecar
+    cmd = ["ffmpeg", "-y", "-v", "error", "-i", str(path), "-map", "0:v:0", "-map", "0:a:0?",
+           "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p",
+           "-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2",  # H.264 in 4:2:0 needs even width and height
+           "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", "-f", "mp4", str(tmp)]
+    log.info("converting %s from %s to h264", path.name, codec)
+    proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+    try:
+        while proc.poll() is None:
+            if cancelled():
+                proc.kill()
+                raise Cancelled()
+            time.sleep(0.5)
+        if proc.returncode == 0 and tmp.exists() and tmp.stat().st_size > 0:
+            os.replace(tmp, path)
+        else:
+            err = (proc.stderr.read() or b"").decode(errors="replace")[-300:]
+            log.warning("h264 conversion of %s failed, keeping the %s file: %s", path.name, codec, err)
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+        proc.wait()
+        if proc.stderr:
+            proc.stderr.close()
+        tmp.unlink(missing_ok=True)
 
 
 class YtDlpEngine:
@@ -249,8 +295,10 @@ class YtDlpEngine:
              "progress_hooks": [hook], "postprocessor_hooks": [pp_hook]}
         if req.kind == "video":
             h = int(req.quality.rstrip("p"))
-            # prefer H.264 + AAC (plays on phones, TVs and Telegram), then take whatever exists
-            o["format"] = (f"bv*[height<={h}][vcodec^=avc1]+ba[ext=m4a]/bv*[height<={h}]+ba/b[height<={h}]/b")
+            # prefer H.264 + AAC (plays on phones, TVs and Telegram), then take whatever exists.
+            # "res" is the shorter side, so a 720x1280 vertical video counts as 720p (a height filter would skip it).
+            o["format"] = "bv*[vcodec^=avc1]+ba[ext=m4a]/bv*+ba/b"
+            o["format_sort"] = [f"res:{h}", "vcodec:h264", "acodec:aac"]
             o["merge_output_format"] = "mp4"
             o["postprocessor_args"] = {"merger+ffmpeg_o": ["-movflags", "+faststart"]}  # lets the file stream before it is fully loaded
         else:
@@ -269,7 +317,10 @@ class YtDlpEngine:
             raise classify(e)
         if info is None:
             raise AppError("too_long")
-        return main_file(workdir)  # an empty folder means max_filesize skipped it silently
+        path = main_file(workdir)  # an empty folder means max_filesize skipped it silently
+        if req.kind == "video" and self.s.convert_h264:
+            to_h264(path, on_stage, cancelled)
+        return path
 
 
 class DemoEngine:
