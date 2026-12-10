@@ -1,3 +1,5 @@
+<p align="center"><img src="docs/logo.svg" alt="Stashd" width="360"></p>
+
 # video-downloader-server
 
 [![tests](https://github.com/XhienLee/video-downloader-server/actions/workflows/tests.yml/badge.svg)](https://github.com/XhienLee/video-downloader-server/actions/workflows/tests.yml)
