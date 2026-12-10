@@ -1,3 +1,5 @@
+<p align="center"><img src="docs/logo.svg" alt="Stashd" width="320"></p>
+
 # Stashd Sender
 
 A browser extension that sends the page you're on to **your own [Stashd](https://github.com/XhienLee/video-downloader-server/) server**, lets you pick videos from channel pages, and shows the queue with live progress. Open source, no tracking, no server of its own.
