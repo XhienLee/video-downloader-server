@@ -39,14 +39,19 @@ def host_allowed(host: str, extra: Iterable[str] = ()) -> bool:
         return False
 
 
-def origin_allowed(origin: str, host_header: str, extra: Iterable[str] = ()) -> bool:
-    """The Origin of a state-changing call must be this same server, a listed host, or a browser extension."""
+CLIENT_HEADER = b"x-stashd-client"
+
+
+def origin_allowed(origin: str, host_header: str, extra: Iterable[str] = (), client_marked: bool = True) -> bool:
+    """The Origin of a state-changing call must be this same server, a listed host, or Stashd Sender.
+    An extension must also send X-Stashd-Client: a custom header needs permission for this host, which only the
+    extension the user approved has. Any other installed extension could otherwise fire body-less POSTs (cancel, retry)."""
     try:
         u = urlsplit(origin)
     except ValueError:
         return False
     if u.scheme in EXTENSION_SCHEMES:
-        return True  # the Stashd Sender extension; it only works after the user grants it this one host
+        return client_marked  # Stashd Sender sends the marker; an extension without host permission cannot
     if u.scheme not in ("http", "https") or not u.netloc:
         return False  # includes the literal "null" a sandboxed or redirected page sends
     return u.netloc.lower() == (host_header or "").strip().lower() or split_host(u.netloc) in extra
@@ -77,6 +82,6 @@ class HostGuard:
             return await _refuse(send, 403, "Unknown host name. Open Stashd by its IP address or localhost, "
                                             "or add the name to STASHD_ALLOWED_HOSTS.")
         origin: Optional[str] = headers.get(b"origin", b"").decode("latin-1") or None
-        if origin is not None and scope["method"] not in SAFE_METHODS and not origin_allowed(origin, host_header, extra):
+        if origin is not None and scope["method"] not in SAFE_METHODS and not origin_allowed(origin, host_header, extra, CLIENT_HEADER in headers):
             return await _refuse(send, 403, "Cross-site request refused.")
         await self.app(scope, receive, send)

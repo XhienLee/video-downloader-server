@@ -47,9 +47,14 @@ class JobService:
             await asyncio.to_thread(self.backfill_library)
         except Exception:
             log.exception("could not file existing downloads under their channels")
+        loop = asyncio.get_running_loop()
         for j in self.repo.by_states(ACTIVE):  # crash recovery: anything mid-flight starts over
             self.repo.update(j["id"], state="queued", stage="queued", percent=0)
-            self.queue.put_nowait(j["id"])
+            wait = (j.get("retry_at") or 0) - time.time()
+            if wait > 0:  # a retry that was waiting out its backoff keeps waiting, so a restart does not hammer the platform
+                loop.call_later(wait, self.queue.put_nowait, j["id"])
+            else:
+                self.queue.put_nowait(j["id"])
         self.tasks = [asyncio.create_task(self._worker(i)) for i in range(self.s.workers)]
         self.tasks.append(asyncio.create_task(self._janitor()))
 
@@ -166,7 +171,7 @@ class JobService:
         ok = self.repo.transition(
             jid, ("failed", "cancelled", "expired"), "queued", attempt=0, error_code=None, error_detail=None,
             percent=0, bytes_done=None, bytes_total=None, speed_bps=None, eta_s=None, finished_at=None,
-            expires_at=None, file_key=None, filename=None, size_bytes=None)
+            expires_at=None, file_key=None, filename=None, size_bytes=None, exported=0, retry_at=None)
         if ok:
             self.cancel.discard(jid)
             self.queue.put_nowait(jid)
@@ -221,9 +226,17 @@ class JobService:
             return
         site = job["site"]
         if not self.health.allow(site):
-            self.repo.transition(jid, ("queued",), "failed", error_code="platform_degraded", finished_at=time.time())
-            return self.emit(jid)
-        async with self.sems[site]:
+            if time.time() - job["created_at"] > 3600:  # a paused platform gets an hour to recover; then give up
+                self.repo.transition(jid, ("queued",), "failed", error_code="platform_degraded", finished_at=time.time())
+                self.emit(jid)
+            else:
+                asyncio.get_running_loop().call_later(self.health.remaining(site) + 1, self.queue.put_nowait, jid)
+            return
+        sem = self.sems[site]
+        if sem.locked():  # this platform is at its limit: put the job back so the worker can serve another platform
+            asyncio.get_running_loop().call_later(2, self.queue.put_nowait, jid)
+            return
+        async with sem:
             await self._pace(site)
             self.busy += 1
             try:
@@ -237,7 +250,7 @@ class JobService:
         workdir = self.s.tmp_dir / jid
         cancelled = lambda: jid in self.cancel  # noqa: E731
         try:
-            if not self.repo.transition(jid, ("queued",), "extracting", attempt=attempt, error_code=None, percent=0):
+            if not self.repo.transition(jid, ("queued",), "extracting", attempt=attempt, error_code=None, percent=0, retry_at=None):
                 return
             self.emit(jid)
             pr = await self._probe(job["canonical_url"], site)
@@ -286,13 +299,16 @@ class JobService:
                 raise AppError("storage_error", str(e))
             keep = bool((self.repo.get(jid) or {}).get("keep"))  # read again: "save" may have been chosen while it ran
             base = self.s.export_dir or (str(self.s.saved_dir) if keep else "")
-            if base:
+            if base and self.repo.claim_export(jid):
                 await asyncio.to_thread(self._export, base, site, pr.uploader, filename, key, jid)
             now = time.time()
             if self.repo.transition(jid, ("downloading", "processing"), "done", percent=100, filename=filename, file_key=key,
                                     size_bytes=size, finished_at=now, expires_at=now + self.s.retention_days * 86400,
                                     speed_bps=None, eta_s=None):
                 self.repo.stat_done(site, size)
+                if not self.s.export_dir and (self.repo.get(jid) or {}).get("keep") and self.repo.claim_export(jid):
+                    # "save" was pressed after the check above and before the job finished: copy it now
+                    await asyncio.to_thread(self._export, str(self.s.saved_dir), site, pr.uploader, filename, key, jid)
             self.health.record(site)
             self.emit(jid)
         except Cancelled:
@@ -373,7 +389,8 @@ class JobService:
             return True  # saved already: never copy twice
         self.repo.update(jid, keep=1)
         # with an export folder set, the finished file was copied when it completed
-        if j["state"] == "done" and not self.s.export_dir and j["file_key"] and self.storage.path(j["file_key"]).is_file():
+        if j["state"] == "done" and not self.s.export_dir and j["file_key"] and self.storage.path(j["file_key"]).is_file() \
+                and self.repo.claim_export(jid):
             self._export(str(self.s.saved_dir), j["site"], j["uploader"], j["filename"], j["file_key"], jid)
         self.emit(jid)
         return True
@@ -404,7 +421,7 @@ class JobService:
         retry = err.retryable and attempt < self.s.max_attempts and (err.code != "unknown" or attempt < 2)
         if retry:
             delay = self.s.backoff_s[min(attempt - 1, len(self.s.backoff_s) - 1)]
-            if self.repo.transition(jid, ACTIVE, "queued", error_code=err.code, error_detail=err.detail, percent=0):
+            if self.repo.transition(jid, ACTIVE, "queued", error_code=err.code, error_detail=err.detail, percent=0, retry_at=time.time() + delay):
                 asyncio.get_running_loop().call_later(delay, self.queue.put_nowait, jid)
         else:
             if self.repo.transition(jid, ACTIVE, "failed", error_code=err.code, error_detail=err.detail, finished_at=time.time()) and site:

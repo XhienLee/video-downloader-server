@@ -19,7 +19,7 @@ create table if not exists jobs(
   state text not null, stage text not null default 'queued', attempt integer not null default 0,
   title text, uploader text, duration integer,
   percent real default 0, bytes_done integer, bytes_total integer, speed_bps real, eta_s integer,
-  has_thumb integer not null default 0, keep integer not null default 0, extras text,
+  has_thumb integer not null default 0, keep integer not null default 0, extras text, exported integer not null default 0, retry_at real,
   error_code text, error_detail text, filename text, file_key text, size_bytes integer,
   created_at real not null, updated_at real not null, finished_at real, expires_at real);
 create index if not exists jobs_hash on jobs(request_hash);
@@ -50,7 +50,8 @@ create index if not exists he_site on health_events(site, id);
 
 # columns added after the first release: (name, definition). Older databases get them on start.
 COLUMNS = {
-    "jobs": (("has_thumb", "integer not null default 0"), ("keep", "integer not null default 0"), ("extras", "text")),
+    "jobs": (("has_thumb", "integer not null default 0"), ("keep", "integer not null default 0"), ("extras", "text"),
+             ("exported", "integer not null default 0"), ("retry_at", "real")),
     "channels": (("follow", "integer not null default 0"), ("auto_dl", "integer not null default 0"), ("auto_kind", "text"),
                  ("auto_quality", "text"), ("auto_save", "integer not null default 0"), ("auto_extras", "text"),
                  ("last_checked", "real"), ("last_error", "text")),
@@ -67,6 +68,7 @@ class Repo:
         self.lock = threading.RLock()
         with self.lock:
             self.c.execute("pragma journal_mode=wal")
+            self.c.execute("pragma synchronous=normal")  # safe with WAL; avoids a disk flush on every progress write
             for table, wanted in COLUMNS.items():
                 cols = {r[1] for r in self.c.execute(f"pragma table_info({table})")}
                 if cols:  # database created by an older version: add what is missing before the indexes are made
@@ -125,6 +127,10 @@ class Repo:
             (*fields.values(), jid, *expected),
         )
         return cur.rowcount == 1
+
+    def claim_export(self, jid: str) -> bool:
+        """True for exactly one caller per job, so the permanent copy is made once even if two paths race to make it."""
+        return self._run("update jobs set exported=1 where id=? and exported=0", (jid,)).rowcount == 1
 
     def update(self, jid: str, **fields) -> None:
         fields["updated_at"] = time.time()

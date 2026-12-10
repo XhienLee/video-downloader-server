@@ -56,7 +56,8 @@ async def _gate():
     for _ in range(10):
         assert (await call(gate, auth=basic("x", "wrong"), ip="9.9.9.9"))[0] == 401
     assert (await call(gate, auth=basic("x", "wrong"), ip="9.9.9.9"))[0] == 429, "guessing is slowed down"
-    assert (await call(gate, auth=basic("x", "secret"), ip="9.9.9.9"))[0] == 200, "the right password still works"
+    assert (await call(gate, auth=basic("x", "secret"), ip="9.9.9.9"))[0] == 429, "a locked-out client is refused even with the right password"
+    assert (await call(gate, auth=basic("x", "secret"), ip="6.6.6.6"))[0] == 200, "the right password works from other clients"
     assert (await call(gate, auth=basic("x", "wrong"), ip="8.8.8.8"))[0] == 401, "other clients are not affected"
     for _ in range(30):
         assert (await call(gate, ip="7.7.7.7"))[0] == 401, "asking without a password is not counted as a wrong guess"

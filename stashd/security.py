@@ -104,6 +104,11 @@ class RateLimiter:
         for k in [k for k, q in self.hits.items() if not q or now - q[-1] > 60]:
             del self.hits[k]
 
+    def blocked(self, key: str) -> bool:
+        """True when this key is already over the limit. Looks only; it does not count a hit."""
+        q, now = self.hits.get(key), time.monotonic()
+        return bool(q) and sum(1 for t in q if now - t <= 60) >= self.per_minute
+
     def allow(self, key: str) -> bool:
         now = time.monotonic()
         if now - self._swept > 300 or len(self.hits) >= self.max_keys:

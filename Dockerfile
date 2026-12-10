@@ -9,6 +9,9 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY app.py .
 COPY stashd ./stashd
 COPY docker-entrypoint.sh .
+# The service runs as an unprivileged user. The entrypoint starts as root only to fix the owner of /data (a folder
+# Docker creates for a bind mount is owned by root), then drops to this user before anything else runs.
+RUN useradd --uid 10001 --create-home --home-dir /home/stashd --shell /usr/sbin/nologin stashd && chmod +x docker-entrypoint.sh
 ENV STASHD_DATA=/data PYTHONUNBUFFERED=1
 VOLUME /data
 EXPOSE 8000

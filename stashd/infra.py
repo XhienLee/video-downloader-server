@@ -179,6 +179,11 @@ class Health:
         t = self.opened.get(site)
         return t is not None and time.time() - t < COOLDOWN_S
 
+    def remaining(self, site: str) -> float:
+        """Seconds until a paused platform gets its trial job (0 when it is not paused)."""
+        t = self.opened.get(site)
+        return max(0.0, COOLDOWN_S - (time.time() - t)) if t is not None else 0.0
+
     def allow(self, site: str) -> bool:
         """Closed: yes. Open: no. After the cooldown one trial job is let through (half-open)."""
         t = self.opened.get(site)

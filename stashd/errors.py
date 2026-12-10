@@ -29,12 +29,12 @@ PATTERNS = [
     ("age_restricted", ("confirm your age", "age-restricted", "age restricted")),
     ("geo_blocked", ("not available in your country", "geo restrict", "blocked it in your country")),
     ("rate_limited", ("http error 429", "too many requests", "rate-limit", "rate limit")),
-    ("login_required", ("login required", "log in", "sign in", "cookies", "empty media response", "requires authentication")),
+    ("login_required", ("login required", "log in", "sign in to", "use --cookies", "empty media response", "requires authentication")),
     ("private_or_removed", ("private video", "is private", "video unavailable", "has been removed", "no longer available", "does not exist", "not available")),
     ("too_large", ("larger than max-filesize", "file is larger")),
-    ("too_long", ("does not pass filter", "duration")),
+    ("too_long", ("does not pass filter",)),
     ("network", ("timed out", "timeout", "connection reset", "connection aborted", "temporary failure", "unable to download")),
-    ("extractor_broken", ("unable to extract", "regex", "unexpected response", "json")),
+    ("extractor_broken", ("unable to extract", "regex", "unexpected response", "failed to parse json", "unable to parse json")),
 ]
 
 
