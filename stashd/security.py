@@ -124,3 +124,35 @@ class RateLimiter:
             return False
         q.append(now)
         return True
+
+
+DEFAULT_PROXIES = "127.0.0.0/8,::1/128,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,fc00::/7"
+
+
+def parse_networks(text: str) -> tuple:
+    """"10.0.0.0/8, 192.168.1.5" -> network objects. A bad entry is a start-up error, not a silent hole."""
+    return tuple(ipaddress.ip_network(x.strip(), strict=False) for x in text.split(",") if x.strip())
+
+
+def real_client(peer, forwarded, trust_proxy: bool, hops: int = 1, trusted: tuple = ()) -> str:
+    """The address the rate limits and the password lockout are counted against.
+
+    X-Forwarded-For is only believed when the TCP peer is one of our trusted proxies (loopback and private
+    ranges by default), so someone who reaches the port directly cannot invent a new address on every request.
+    Each proxy appends the address it saw, so with `hops` proxies in a row the client is `hops` entries from the
+    right (1 = one proxy, the last entry). A missing, short or unparsable chain falls back to the peer."""
+    peer = peer or "unknown"
+    if not (trust_proxy and forwarded):
+        return peer
+    try:
+        addr = ipaddress.ip_address(peer.split("%")[0])
+        if getattr(addr, "ipv4_mapped", None):
+            addr = addr.ipv4_mapped
+        if not any(addr in net for net in trusted):
+            return peer
+        parts = [x.strip() for x in forwarded.split(",") if x.strip()]
+        if not parts:
+            return peer
+        return str(ipaddress.ip_address(parts[max(len(parts) - max(hops, 1), 0)]))
+    except ValueError:
+        return peer

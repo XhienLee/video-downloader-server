@@ -3,6 +3,8 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 
+from .security import DEFAULT_PROXIES, parse_networks
+
 
 def _i(name: str, default: int) -> int:
     return int(os.getenv(name, default))
@@ -20,7 +22,9 @@ class Settings:
     max_filesize_mb: int = _i("STASHD_MAX_FILESIZE_MB", 4096)
     probe_ttl_s: int = _i("STASHD_PROBE_TTL", 300)
     rate_per_min: int = _i("STASHD_RATE_PER_MIN", 30)
-    trust_proxy: bool = os.getenv("STASHD_TRUST_PROXY", "0") == "1"  # read client IP from the last X-Forwarded-For hop
+    trust_proxy: bool = os.getenv("STASHD_TRUST_PROXY", "0") == "1"  # behind a reverse proxy: read the client IP from X-Forwarded-For
+    proxy_hops: int = _i("STASHD_PROXY_HOPS", 1)  # reverse proxies in a row in front of Stashd (Cloudflare then nginx = 2)
+    trusted_proxies: tuple = parse_networks(os.getenv("STASHD_TRUSTED_PROXIES", DEFAULT_PROXIES))  # X-Forwarded-For is only believed from these addresses
     allowed_hosts: tuple = tuple(h.strip().lower() for h in os.getenv("STASHD_ALLOWED_HOSTS", "").split(",") if h.strip())  # extra host names Stashd answers to (localhost and IP addresses always work)
     min_free_mb: int = _i("STASHD_MIN_FREE_MB", 1024)
     max_active_jobs: int = _i("STASHD_MAX_ACTIVE_JOBS", 100)

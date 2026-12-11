@@ -3,7 +3,7 @@ import os, sys, tempfile, time
 from pathlib import Path
 
 os.environ.update(STASHD_DATA=tempfile.mkdtemp(), STASHD_ENGINE="demo",
-                  STASHD_MIN_INTERVAL="0", STASHD_WORKERS="2", STASHD_MIN_FREE_MB="1",
+                  STASHD_MIN_INTERVAL="0", STASHD_WORKERS="2", STASHD_MIN_FREE_MB="1", STASHD_RATE_PER_MIN="1000",
                   STASHD_EXPORT_DIR=tempfile.mkdtemp())
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -99,11 +99,13 @@ def test_platforms_and_system(c):
     assert s["engine"]["name"] == "demo" and s["workers"]["total"] == 2
 
 
-def test_trusted_proxy_ip(c, monkeypatch):
+def test_trusted_proxy_ip(monkeypatch):
     from stashd import main
     monkeypatch.setattr(main, "S", main.S.__class__(**{**main.S.__dict__, "trust_proxy": True}))
-    hits = [c.post(f"{A}/probe", json={"url": "https://tiktok.com/@a/video/1"}, headers={**H, "X-Forwarded-For": f"9.9.9.{i}"}) for i in range(3)]
-    assert all(h.status_code == 200 for h in hits)
+    assert main.client_ip("127.0.0.1", "198.51.100.7") == "198.51.100.7"  # our proxy: believe the header
+    assert main.client_ip("203.0.113.9", "198.51.100.7") == "203.0.113.9"  # someone reaching the port directly: ignore it
+    monkeypatch.setattr(main, "S", main.S.__class__(**{**main.S.__dict__, "trust_proxy": False}))
+    assert main.client_ip("127.0.0.1", "198.51.100.7") == "127.0.0.1"
 
 
 def test_url_canonical():
@@ -161,6 +163,13 @@ def test_fetch_thumbnail_refuses_unsafe_targets(tmp_path):
                 "https://example.com:8443/a.jpg", "file:///etc/passwd"]:
         assert fetch_thumbnail(bad, tmp_path / "t.img") is False, bad
     assert not (tmp_path / "t.img").exists()
+
+
+def test_retry_is_rate_limited(c, monkeypatch):
+    from stashd import main
+    monkeypatch.setattr(main, "limiter", main.RateLimiter(2))
+    codes = [c.post(f"{A}/jobs/nope/retry", headers=H).status_code for _ in range(3)]
+    assert codes == [404, 404, 429]
 
 
 def test_export_folder_copy(c):

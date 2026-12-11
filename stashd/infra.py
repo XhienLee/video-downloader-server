@@ -1,13 +1,13 @@
 """Small replaceable infrastructure pieces. Each has a narrow interface so it can be swapped
 (Storage -> S3/MinIO, EventBus -> Redis pub/sub, Health -> shared store) without touching the pipeline."""
 import asyncio
+import http.client
 import ipaddress
 import shutil
 import socket
+import ssl
 import time
 import zipfile
-import urllib.error
-import urllib.request
 from urllib.parse import urljoin, urlsplit
 from collections import defaultdict, deque
 from pathlib import Path
@@ -222,39 +222,59 @@ def image_mime(head: bytes) -> Optional[str]:
     return None
 
 
-def _public_host(host: str) -> bool:
+def _public_addresses(host: str) -> list:
+    """Every address the name resolves to, or [] unless all of them are public."""
     try:
         infos = socket.getaddrinfo(host, 443, type=socket.SOCK_STREAM)
-    except OSError:
-        return False
-    return bool(infos) and all(ipaddress.ip_address(i[4][0]).is_global for i in infos)
+        addrs = list(dict.fromkeys(i[4][0].split("%")[0] for i in infos))
+        return addrs if addrs and all(ipaddress.ip_address(a).is_global for a in addrs) else []
+    except (OSError, ValueError):
+        return []
 
 
-class _NoRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, *a, **k):
-        return None
+class _Pinned(http.client.HTTPSConnection):
+    """Connects to one address we already checked, but still sends the host name for the Host header,
+    TLS SNI and certificate verification. The name is never looked up a second time, so DNS cannot
+    answer differently between the check and the connection (DNS rebinding)."""
+
+    def __init__(self, host: str, ip: str, timeout: float):
+        super().__init__(host, 443, timeout=timeout, context=ssl.create_default_context())
+        self._ip = ip
+
+    def connect(self):
+        sock = socket.create_connection((self._ip, 443), self.timeout)
+        self.sock = self._context.wrap_socket(sock, server_hostname=self.host)
 
 
 def fetch_thumbnail(url: str, dest: Path, max_bytes: int = 2_000_000, timeout: int = 8) -> bool:
     """Download a thumbnail the platform listed for a video. https only, public addresses only
-    (so a crafted link can't make the server call its own network), every redirect re-checked,
-    size capped, and the bytes must really be an image."""
-    opener = urllib.request.build_opener(_NoRedirect)
+    (so a crafted link can't make the server call its own network), size capped, and the bytes must
+    really be an image. The name is resolved once per hop and the connection goes to that checked address;
+    every redirect is checked again the same way."""
     for _ in range(4):
         u = urlsplit(url)
-        if u.scheme != "https" or not u.hostname or u.port not in (None, 443) or not _public_host(u.hostname):
+        if u.scheme != "https" or not u.hostname or u.port not in (None, 443):
             return False
-        try:
-            with opener.open(urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"}), timeout=timeout) as r:
-                data = r.read(max_bytes + 1)
+        data, loc = None, None
+        for ip in _public_addresses(u.hostname):  # empty list: not public, nothing is contacted
+            conn = _Pinned(u.hostname, ip, timeout)
+            try:
+                conn.request("GET", (u.path or "/") + (f"?{u.query}" if u.query else ""), headers={"User-Agent": "Mozilla/5.0"})
+                r = conn.getresponse()
+                if r.status in (301, 302, 303, 307, 308):
+                    loc = r.getheader("Location")
+                elif r.status == 200:
+                    data = r.read(max_bytes + 1)
+                break
+            except (OSError, http.client.HTTPException):
+                continue  # this address did not answer; try the next checked one
+            finally:
+                conn.close()
+        if data is not None:
             break
-        except urllib.error.HTTPError as e:
-            loc = e.headers.get("Location") if e.code in (301, 302, 303, 307, 308) else None
-            if not loc:
-                return False
-            url = urljoin(url, loc)
-        except Exception:
+        if not loc:
             return False
+        url = urljoin(url, loc)
     else:
         return False
     if len(data) > max_bytes or not image_mime(data[:12]):
