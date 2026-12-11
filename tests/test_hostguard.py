@@ -12,7 +12,7 @@ def run(coro):
     return asyncio.run(coro)
 
 
-def make(allowed=(), enabled=True):
+def make(allowed=(), proxied=False):
     seen = []
 
     async def inner(scope, receive, send):
@@ -20,11 +20,13 @@ def make(allowed=(), enabled=True):
         await send({"type": "http.response.start", "status": 200, "headers": []})
         await send({"type": "http.response.body", "body": b"ok"})
 
-    return HostGuard(inner, lambda: allowed, lambda: enabled), seen
+    return HostGuard(inner, lambda: allowed, lambda: proxied), seen
 
 
-async def call(guard, host="127.0.0.1:8000", method="GET", origin=None, path="/api/v1/jobs", marked=False):
+async def call(guard, host="127.0.0.1:8000", method="GET", origin=None, path="/api/v1/jobs", marked=False, fwd_host=None):
     headers = [(b"host", host.encode())] if host is not None else []
+    if fwd_host is not None:
+        headers.append((b"x-forwarded-host", fwd_host.encode()))
     if marked:
         headers.append((b"x-stashd-client", b"1"))
     if origin is not None:
@@ -97,11 +99,34 @@ def test_reads_with_foreign_origin_pass_the_origin_check():
     assert run(call(g, method="GET", origin="https://evil.example")) == 200  # unreadable without CORS headers
 
 
-def test_health_paths_open_and_proxy_mode_off():
+def test_health_paths_open():
     g, _ = make()
     assert run(call(g, host="evil.example", path="/healthz")) == 200
-    g, _ = make(enabled=False)
-    assert run(call(g, host="evil.example", method="POST", origin="https://evil.example")) == 200
+
+
+def test_proxy_mode_skips_the_host_name_check_only():
+    g, _ = make(proxied=True)
+    assert run(call(g, host="stash.example.com")) == 200  # any public name: the proxy decides it
+    assert run(call(g, host="stash.example.com", method="POST", origin="https://stash.example.com")) == 200  # same site
+    assert run(call(g, host="stash.example.com", method="POST", origin="https://evil.example")) == 403  # cross-site still refused
+    assert run(call(g, host="stash.example.com", method="DELETE", origin="null")) == 403
+    assert run(call(g, host="stash.example.com", method="POST")) == 200  # curl, scripts: no Origin
+    assert run(call(g, host="stash.example.com", method="POST", origin="chrome-extension://abcdef", marked=True)) == 200
+    assert run(call(g, host="stash.example.com", method="POST", origin="chrome-extension://abcdef")) == 403
+
+
+def test_proxy_that_rewrites_host_can_pass_x_forwarded_host_or_a_listed_name():
+    g, _ = make(proxied=True)  # nginx default: Host becomes the upstream
+    assert run(call(g, host="stashd:8000", method="POST", origin="https://stash.example.com")) == 403
+    assert run(call(g, host="stashd:8000", method="POST", origin="https://stash.example.com", fwd_host="stash.example.com")) == 200
+    assert run(call(g, host="stashd:8000", method="POST", origin="https://evil.example", fwd_host="stash.example.com")) == 403
+    g, _ = make(allowed={"stash.example.com"}, proxied=True)
+    assert run(call(g, host="stashd:8000", method="POST", origin="https://stash.example.com")) == 200
+
+
+def test_x_forwarded_host_is_ignored_when_not_behind_a_proxy():
+    g, _ = make()
+    assert run(call(g, method="POST", origin="https://evil.example", fwd_host="evil.example")) == 403
 
 
 def test_security_headers_on_every_response():

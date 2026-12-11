@@ -66,22 +66,32 @@ async def _refuse(send, status: int, text: str):
 
 class HostGuard:
     """Refuses requests for an unknown Host name and cross-site state-changing requests.
-    enabled() is false behind a trusted reverse proxy, where the public name is not known here."""
 
-    def __init__(self, app, allowed: Callable[[], Iterable[str]], enabled: Callable[[], bool] = lambda: True,
+    behind_proxy() is true behind a trusted reverse proxy. The public name is then the proxy's business, so the
+    Host-name check is skipped, but cross-site POST/PUT/DELETE are still refused: the Origin must match the Host
+    the proxy passes on, its X-Forwarded-Host, or a name in STASHD_ALLOWED_HOSTS."""
+
+    def __init__(self, app, allowed: Callable[[], Iterable[str]], behind_proxy: Callable[[], bool] = lambda: False,
                  open_paths: tuple = ("/healthz", "/readyz")):
-        self.app, self.allowed, self.enabled, self.open_paths = app, allowed, enabled, open_paths
+        self.app, self.allowed, self.behind_proxy, self.open_paths = app, allowed, behind_proxy, open_paths
 
     async def __call__(self, scope, receive, send):
-        if scope["type"] != "http" or not self.enabled() or scope["path"] in self.open_paths:
+        if scope["type"] != "http" or scope["path"] in self.open_paths:
             return await self.app(scope, receive, send)
         headers = dict(scope["headers"])
+        proxied = self.behind_proxy()
         host_header = headers.get(b"host", b"").decode("latin-1")
         extra = {h.lower() for h in self.allowed()}
-        if not host_allowed(split_host(host_header), extra):
+        if not proxied and not host_allowed(split_host(host_header), extra):
             return await _refuse(send, 403, "Unknown host name. Open Stashd by its IP address or localhost, "
                                             "or add the name to STASHD_ALLOWED_HOSTS.")
         origin: Optional[str] = headers.get(b"origin", b"").decode("latin-1") or None
-        if origin is not None and scope["method"] not in SAFE_METHODS and not origin_allowed(origin, host_header, extra, CLIENT_HEADER in headers):
-            return await _refuse(send, 403, "Cross-site request refused.")
+        if origin is not None and scope["method"] not in SAFE_METHODS:
+            marked = CLIENT_HEADER in headers
+            names = [host_header]
+            if proxied:  # nginx's default rewrites Host to the upstream; the public name then arrives here
+                names.append(headers.get(b"x-forwarded-host", b"").decode("latin-1").split(",")[0])
+            if not any(origin_allowed(origin, n, extra, marked) for n in names):
+                return await _refuse(send, 403, "Cross-site request refused. Behind a reverse proxy, pass the original "
+                                                "Host (proxy_set_header Host $host) or list your domain in STASHD_ALLOWED_HOSTS.")
         await self.app(scope, receive, send)

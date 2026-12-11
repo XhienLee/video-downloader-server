@@ -110,7 +110,9 @@ All settings are environment variables or lines in `.env`. See `.env.example` fo
 | `STASHD_SUB_LANGS` | en | Languages for the Subtitles extra, comma separated (e.g. `en,es`; `en.*` for every English variant) |
 | `STASHD_AUTO_UPDATE` | 1 | Docker only: update yt-dlp on every container start |
 | `STASHD_ALLOWED_HOSTS` | (empty) | Extra host names Stashd answers to, comma separated (e.g. `nas,stashd.lan`). `localhost` and IP addresses always work. See **Host and cross-site protection** |
-| `STASHD_TRUST_PROXY` | 0 | Use the proxy's `X-Forwarded-For`. Also turns the host and cross-site checks off (the proxy is trusted) |
+| `STASHD_TRUST_PROXY` | 0 | Behind a reverse proxy: count rate limits and wrong-password lockouts against the client in `X-Forwarded-For`, and skip the host-name check (the proxy decides the public name). Cross-site POSTs are still refused |
+| `STASHD_PROXY_HOPS` | 1 | Reverse proxies in a row in front of Stashd (for example Cloudflare, then nginx = 2) |
+| `STASHD_TRUSTED_PROXIES` | loopback and private ranges | `X-Forwarded-For` is only believed when the connection comes from one of these addresses or networks, comma separated |
 
 ## Project layout
 
@@ -128,7 +130,7 @@ Even with no password, Stashd refuses two things a web page you visit could try 
 - **Unknown host names** (DNS rebinding). Open it as `http://localhost:8000`, by IP address, or add your own name to `STASHD_ALLOWED_HOSTS`. A request for any other name gets `403`.
 - **Cross-site changes.** A POST, PUT or DELETE whose `Origin` is another website gets `403`. The Stashd page itself, the [browser extension](https://github.com/XhienLee/stashd-extension), the [Telegram bot](https://github.com/XhienLee/stashd-tg), `curl` and other scripts (no `Origin`) are unaffected.
 
-Behind a reverse proxy (`STASHD_TRUST_PROXY=1`) both checks are off, because the proxy decides the public name. Keep the password or the proxy's own authentication on in that case. `/healthz` and `/readyz` are never checked.
+Behind a reverse proxy (`STASHD_TRUST_PROXY=1`) the host-name check is off, because the proxy decides the public name, but cross-site changes are still refused. The page's `Origin` must match the `Host` the proxy passes on, its `X-Forwarded-Host`, or a name in `STASHD_ALLOWED_HOSTS`. Caddy keeps `Host` by default; for nginx add `proxy_set_header Host $host;` (or list your domain in `STASHD_ALLOWED_HOSTS`). Keep the password or the proxy's own authentication on. `/healthz` and `/readyz` are never checked.
 
 ## Password
 
@@ -172,7 +174,7 @@ Downloading many videos quickly is what gets an IP blocked or an account flagged
 - **Keep yt-dlp current.** Platforms change often. The container updates yt-dlp on start; restart it (e.g. a weekly cron) to stay current. "Extractor needs an update" errors mean it is time.
 - **YouTube** may need cookies, and a JS runtime (Deno is bundled in the image). From datacenter IPs it often shows a bot check.
 - **Instagram and private Facebook** posts need a login. Export cookies in Netscape format to `data/cookies/<site>.txt` (`youtube.txt`, `instagram.txt`, `tiktok.txt`, `facebook.txt`). Treat these files as passwords.
-- **Behind a reverse proxy**, set `STASHD_TRUST_PROXY=1` and make sure the proxy sets `X-Forwarded-For`. Turn off response buffering for `/api/v1/events`.
+- **Behind a reverse proxy**, set `STASHD_TRUST_PROXY=1`, make sure the proxy sets `X-Forwarded-For` and passes the original `Host`, and let only the proxy reach Stashd's port (keep `127.0.0.1:8000:8000` in `docker-compose.yml`, or a private Docker network). Stashd only believes `X-Forwarded-For` from `STASHD_TRUSTED_PROXIES`, so a client that reaches the port directly cannot fake its address, but a proxy that is not on that list is ignored. With two proxies in a row set `STASHD_PROXY_HOPS=2`. Turn off response buffering for `/api/v1/events`.
 - **Watermarks:** yt-dlp normally returns TikTok's clean file, but extractors vary. Try several real links.
 
 ## API (`/api/v1`)

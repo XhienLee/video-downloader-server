@@ -23,7 +23,7 @@ from .headers import SecurityHeaders
 from .hostguard import HostGuard
 from .infra import EventBus, Health, LocalStorage, cookie_days_left, image_mime, zip_stream
 from .jobs import JobService
-from .security import SITES, RateLimiter
+from .security import SITES, RateLimiter, real_client
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
 STATUS = {"invalid_url": 400, "unsupported_url": 400, "rate_limited": 429,
@@ -60,9 +60,7 @@ async def app_error(_: Request, e: AppError):
 
 
 def client_ip(host: Optional[str], forwarded: Optional[str]) -> str:
-    if S.trust_proxy and forwarded:
-        return forwarded.split(",")[-1].strip()  # last hop = the one our proxy appended
-    return host or "unknown"
+    return real_client(host, forwarded, S.trust_proxy, S.proxy_hops, S.trusted_proxies)
 
 
 def throttle(request: Request):
@@ -72,8 +70,9 @@ def throttle(request: Request):
 
 app.add_middleware(PasswordGate, password=lambda: S.password, client_ip=client_ip)
 # Added last, so it runs first: an unknown Host or a cross-site POST is refused before the password check.
-# Off behind a trusted reverse proxy, where the public name and Host rewriting are the proxy's business.
-app.add_middleware(HostGuard, allowed=lambda: S.allowed_hosts, enabled=lambda: not S.trust_proxy)
+# Behind a trusted reverse proxy only the Host-name check is skipped (the proxy decides the public name);
+# cross-site POSTs are still refused.
+app.add_middleware(HostGuard, allowed=lambda: S.allowed_hosts, behind_proxy=lambda: S.trust_proxy)
 app.add_middleware(SecurityHeaders)  # outermost: also on refusals
 
 
@@ -280,7 +279,8 @@ async def get_job(jid: str):
 
 
 @api.post("/jobs/{jid}/retry")
-async def retry_job(jid: str):
+async def retry_job(jid: str, request: Request):
+    throttle(request)  # a retry queues a whole download again
     r = svc.retry(jid)
     if r is None:
         return not_found()
