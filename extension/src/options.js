@@ -27,7 +27,7 @@ function paintDefaults(c) {
 }
 async function load() {
   const c = await Stashd.getCfg();
-  $("#server").value = c.server; $("#password").value = c.password; $("#rememberpw").checked = c.rememberPw !== false; paintDefaults(c);
+  $("#server").value = c.server; $("#password").value = c.password; $("#rememberpw").checked = c.rememberPw === true; paintDefaults(c);
 }
 
 $("#peek").onclick = () => {

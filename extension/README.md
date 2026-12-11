@@ -38,7 +38,7 @@ Release Firefox only keeps **signed** add-ons, so there are two routes:
 
 ## First run
 1. Click the toolbar icon, then **Open settings**.
-2. Enter your [Stashd](https://github.com/XhienLee/video-downloader-server/) server address (for example `http://127.0.0.1:8000`) and password. Leave the password empty if your server has no login. It is the same value as `STASHD_PASSWORD`.
+2. Enter your [Stashd](https://github.com/XhienLee/video-downloader-server/) server address (for example `http://127.0.0.1:8000`) and password. Leave the password empty if your server has no login. It is the same value as `STASHD_PASSWORD`. The password is forgotten when the browser closes; tick **Remember the password on this device** in the settings to keep it (it is then stored unencrypted in the browser profile).
 3. Press **Save and test**, and allow the address when the browser asks. It asks for that one address only.
 4. Open a video page and press **Send to Stashd**.
 

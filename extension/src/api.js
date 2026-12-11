@@ -3,7 +3,7 @@
 (function (g) {
   "use strict";
   const ext = g.browser || g.chrome;
-  const DEFAULTS = { server: "", password: "", kind: "video", vq: "1080p", aq: "mp3", extras: [], notify: false, rememberPw: true };
+  const DEFAULTS = { server: "", password: "", kind: "video", vq: "1080p", aq: "mp3", extras: [], notify: false, rememberPw: false };
   const EXTRAS = [["subs", "Subtitles"], ["thumb", "Thumbnail"], ["description", "Description"], ["meta", "Info"]];
   const SITES = [
     { id: "youtube", name: "YouTube", domains: ["youtube.com", "youtu.be", "youtube-nocookie.com"] },
@@ -18,19 +18,21 @@
     constructor(o) { super(o.message || o.title); Object.assign(this, o); }
   }
 
-  /* The password is kept on disk (storage.local) unless "Remember password" is off. Then it lives only in
-     storage.session, which the browser clears when it closes, so you type it again next time. */
+  /* The password stays in memory only (storage.session, which the browser clears when it closes, so you type it
+     again next time) unless "Remember password" is turned on. Then it is kept on disk in storage.local.
+     Someone who already saved a password before this was optional keeps it remembered until they turn it off. */
   const session = () => ext.storage.session || null;
   async function getCfg() {
     const local = await ext.storage.local.get(Object.keys(DEFAULTS));
     let password = local.password || "";
     if (!password && session()) { try { password = (await session().get("password")).password || ""; } catch { /* no session storage */ } }
-    return { ...DEFAULTS, ...local, password };
+    const rememberPw = "rememberPw" in local ? local.rememberPw === true : Boolean(local.password);
+    return { ...DEFAULTS, ...local, password, rememberPw };
   }
   async function setCfg(patch) {
     patch = { ...patch };
     const cur = await getCfg();
-    const remember = "rememberPw" in patch ? patch.rememberPw !== false : cur.rememberPw !== false;
+    const remember = "rememberPw" in patch ? patch.rememberPw === true : cur.rememberPw === true;
     if ("password" in patch || "rememberPw" in patch) {
       const pw = "password" in patch ? patch.password : cur.password;
       delete patch.password;

@@ -55,6 +55,9 @@ jobs:
       - name: Build Chrome and Firefox packages
         run: python build.py ${{ steps.opt.outputs.args }}
 
+      - name: Test password storage
+        run: node test/storage.test.mjs
+
       - name: Test against the mock server
         run: |
           pip install playwright

@@ -35,6 +35,7 @@ pip install playwright
 playwright install chromium
 python build.py
 python test/test_ext.py        # 32 checks
+node test/storage.test.mjs     # where the password is kept (needs no browser)
 ```
 The test runs the real popup, settings and background code in Chromium against a mock of the Stashd API (real HTTP, real event stream, real password check). The browser extension APIs (storage, permissions, notifications, downloads, tabs) are replaced by a stand-in in `test/shim.js`, so permission prompts, OS notifications and real file downloads are **not** covered. Test in a real browser before a release.
 

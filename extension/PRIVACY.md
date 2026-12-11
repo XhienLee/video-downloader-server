@@ -4,7 +4,7 @@ Stashd Sender sends web page addresses to **a Stashd server that you run and ent
 
 ## What the extension does with your data
 - **Page addresses.** When you press Send, use the right-click menu, or choose "Send all tabs", the address (and, for the tab list, the page title shown in the confirmation) is sent to the server address you configured. Nothing is sent otherwise.
-- **Settings.** Your server address, password and preferences (type, quality, extras, notifications) are stored with `storage.local` on this device only. They are not synced to your browser account.
+- **Settings.** Your server address and preferences (type, quality, extras, notifications) are stored with `storage.local` on this device only. They are not synced to your browser account. The password is kept in memory (`storage.session`) and forgotten when the browser closes, unless you turn on "Remember the password on this device" in the settings. Then it is saved unencrypted in `storage.local` on disk.
 - **Server replies.** The queue, thumbnails and channel video lists come from your server and are shown in the popup. They are not stored by the extension beyond the open popup, except for a small record of job states used to detect when a download has finished.
 
 ## What it does not do
