@@ -2,8 +2,8 @@
 
 # Stashd
 
-[![server tests](https://github.com/XhienLee/stashd/actions/workflows/server-tests.yml/badge.svg)](https://github.com/XhienLee/stashd/actions/workflows/server-tests.yml)
-[![telegram tests](https://github.com/XhienLee/stashd/actions/workflows/telegram-tests.yml/badge.svg)](https://github.com/XhienLee/stashd/actions/workflows/telegram-tests.yml)
+[![server tests](https://github.com/XhienLee/video-downloader-server/actions/workflows/server-tests.yml/badge.svg)](https://github.com/XhienLee/stashd/actions/workflows/server-tests.yml)
+[![telegram tests](https://github.com/XhienLee/video-downloader-server/actions/workflows/telegram-tests.yml/badge.svg)](https://github.com/XhienLee/video-downloader-server/actions/workflows/telegram-tests.yml)
 
 A self-hosted download server for [yt-dlp](https://github.com/yt-dlp/yt-dlp), with two optional remote controls.
 Paste a link from YouTube, TikTok, Instagram or Facebook, pick video or audio, and Stashd downloads it on your own
