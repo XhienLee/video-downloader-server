@@ -91,7 +91,7 @@ with sync_playwright() as p:
 
     # 3. send all open tabs
     tabs = [(f"https://www.youtube.com/watch?v=tab{i}", f"Tab video {i}") for i in range(3)] + [("https://www.youtube.com/watch?v=tab0#t=5", "dup"), ("https://www.youtube.com/", "home"), ("https://example.org/x", "other")]
-    pg = popup(tabs=tabs); pg.locator("#tabs-btn").click()
+    pg = popup(tabs=tabs); wait(lambda: pg.locator("#host").inner_text()); pg.locator("#tabs-btn").click()
     check("bulk panel counts 3 unique video tabs", wait(lambda: not pg.locator("#bulk").is_hidden() and "Send 3 tabs" in pg.locator("#bk-h").inner_text()), pg.locator("#bk-h").inner_text())
     pg.screenshot(path=str(OUT / "popup-bulk.png"))
     pg.locator("#bk-go").click()
