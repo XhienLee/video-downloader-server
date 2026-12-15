@@ -24,7 +24,7 @@ Use it only for content you own or have permission to save.
 Supported links: YouTube, TikTok, Instagram, Facebook.
 
 ## Install
-There is no download: build the zips yourself with `python build.py` in this folder (needs only Python 3; see [DEV.md](DEV.md)). They are written to `dist/`. The extension is not on the Chrome Web Store or Firefox Add-ons.
+Download the zips from the [latest release](https://github.com/XhienLee/video-downloader-server/releases?q=ext-v), or build them yourself with `python build.py` in this folder (needs only Python 3; see [DEV.md](DEV.md)). Built zips are written to `dist/`. The extension is not on the Chrome Web Store or Firefox Add-ons.
 
 ### Chrome / Edge / Brave
 1. Unzip `dist/stashd-sender-chrome-<version>.zip` into a folder you will keep.
