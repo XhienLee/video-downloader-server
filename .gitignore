@@ -8,4 +8,3 @@ venv/
 
 # per-component .env files and data
 /data/
-.env
