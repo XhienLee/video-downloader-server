@@ -24,7 +24,7 @@ Use it only for content you own or have permission to save.
 Supported links: YouTube, TikTok, Instagram, Facebook.
 
 ## Install
-Download the zip for your browser from the [Releases page](../../releases). The extension is not on the Chrome Web Store or Firefox Add-ons.
+Download the zip for your browser from the [Releases page](https://github.com/XhienLee/stashd/releases). The extension is not on the Chrome Web Store or Firefox Add-ons.
 
 ### Chrome / Edge / Brave
 1. Unzip `stashd-sender-chrome-<version>.zip` into a folder you will keep.
