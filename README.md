@@ -64,9 +64,9 @@ then run `docker compose up -d` again. The bot and the extension use the same pa
 
 ### 4. Add the browser extension (optional)
 
-1. Download the zip for your browser from the [Releases page](https://github.com/XhienLee/stashd/releases)
-   (releases are tagged `ext-v*`).
-2. Chrome, Edge, Brave: unzip it, open `chrome://extensions`, turn on **Developer mode**, press **Load unpacked**
+1. Build the packages (needs only Python 3): `cd extension && python build.py`. The zips appear in
+   `extension/dist/`. There is no download, because the extension is not published anywhere.
+2. Chrome, Edge, Brave: unzip the Chrome one, open `chrome://extensions`, turn on **Developer mode**, press **Load unpacked**
    and pick the folder. Firefox: see [extension/README.md](extension/README.md#firefox) for the two options.
 3. Click the toolbar icon, then **Open settings**. Enter your server address (`http://localhost:8000`) and the
    password, and press **Save and test**.
@@ -158,12 +158,12 @@ extension/   the browser extension   (README, DEV.md, build.py, tests)
 docker-compose.yml   the server, plus the bot under --profile telegram
 ```
 
-## Releases and history
+## History
 
-The extension is released on `ext-v*` tags and built by GitHub Actions. The server and bot are run from source or
-Docker. This repository was assembled from three: `video-downloader-server` (now `server/`), `stashd-tg` (now
-`telegram/`) and `stashd-extension` (now `extension/`). Their full commit history is kept, and the old tags
-`v0.3.1` and `v0.3.2` are now `ext-v0.3.1` and `ext-v0.3.2`.
+The extension is not published: GitHub Actions only builds and tests it (`extension check`), and you build it
+yourself. The server and bot are run from source or Docker. This repository was assembled from three:
+`video-downloader-server` (now `server/`), `stashd-tg` (now `telegram/`) and `stashd-extension` (now `extension/`).
+Their full commit history is kept. The old tags `v0.3.1` and `v0.3.2` are kept as `ext-v0.3.1` and `ext-v0.3.2` locally.
 
 ## Licence
 

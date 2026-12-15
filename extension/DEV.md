@@ -1,6 +1,6 @@
 # Developing Stashd Sender
 
-Building, testing and releasing. For what the extension does, see [README.md](README.md).
+Building and testing. For what the extension does, see [README.md](README.md).
 
 ## Project layout
 ```
@@ -44,32 +44,14 @@ The test runs the real popup, settings and background code in Chromium against a
 
 | Trigger | What happens |
 |---|---|
-| Push to `main` / `master` | validate, build, test, upload the zips as an artifact |
+| Push to `main` / `master` | validate, build and test (nothing is uploaded or released) |
 | Pull request | same, so a broken change is caught before merging |
-| Push a tag `v*` (for example `v0.4.0`) | same, with the tag as the version, then a **GitHub Release** with both zips |
-| **Actions → Build extension → Run workflow** | same, with a choice of design, a version override and a Firefox ID |
+| **Actions → extension check → Run workflow** | same, with a choice of design, a version override and a Firefox ID |
 
-Each run: choose options, `build.py --check`, `build.py`, install Playwright and run `test/test_ext.py`, then upload `dist/*.zip` as the artifact **stashd-sender-packages**. A failing test stops the run, and nothing is released.
-
-No secrets are needed. Releases use the `GITHUB_TOKEN` that GitHub provides to every run.
+Each run: choose options, `build.py --check`, `build.py`, install Playwright and run `test/test_ext.py`. A failing test fails the run. The workflow does **not** publish the extension: no artifact, no GitHub Release, no tags. No secrets are needed.
 
 ### Get a build
-- **Any run:** Actions, pick a run, then **Artifacts** at the bottom. Artifacts expire after GitHub's retention period (90 days by default).
-- **Releases:** the Releases page keeps tagged builds permanently.
-
-### Make a release
-1. Update `version` in **both** `manifests/chrome.json` and `manifests/firefox.json` (keep them equal) and commit.
-2. Tag and push:
-   ```
-   git tag v0.4.0
-   git push origin v0.4.0
-   ```
-   The workflow builds `0.4.0` (the tag overrides the manifest version), tests it, and publishes a release with generated notes.
-3. Edit the release notes on GitHub if you want.
-
-Tags must look like `v1.2.3`. Browsers want a higher version number for every update.
-
-If the release step fails with a permission error, open Settings → Actions → General → Workflow permissions and choose **Read and write permissions**.
+Build it yourself (see **Build locally** above): `python build.py` writes both zips to `dist/`.
 
 ### Firefox add-on ID
 Set the `id` in `manifests/firefox.json` once (this repository uses `stashd-sender@xhienlee.github.io`) and never change it afterwards, because Firefox uses it to recognise updates and keep settings. Optionally, a repository variable named `FIREFOX_ID` (Settings → Secrets and variables → Actions → Variables) overrides it in CI builds.

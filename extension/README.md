@@ -24,10 +24,10 @@ Use it only for content you own or have permission to save.
 Supported links: YouTube, TikTok, Instagram, Facebook.
 
 ## Install
-Download the zip for your browser from the [Releases page](https://github.com/XhienLee/stashd/releases). The extension is not on the Chrome Web Store or Firefox Add-ons.
+There is no download: build the zips yourself with `python build.py` in this folder (needs only Python 3; see [DEV.md](DEV.md)). They are written to `dist/`. The extension is not on the Chrome Web Store or Firefox Add-ons.
 
 ### Chrome / Edge / Brave
-1. Unzip `stashd-sender-chrome-<version>.zip` into a folder you will keep.
+1. Unzip `dist/stashd-sender-chrome-<version>.zip` into a folder you will keep.
 2. Open `chrome://extensions` (Edge: `edge://extensions`) and switch on **Developer mode**.
 3. Click **Load unpacked** and choose the folder.
 
@@ -54,7 +54,7 @@ No analytics, ads, tracking or crash reports. Page addresses go only to the serv
 If your server is not on `localhost` or a trusted network, use HTTPS or a VPN: with plain HTTP your password and links travel unencrypted.
 
 ## Build it yourself, contribute
-See [DEV.md](DEV.md) for building, tests, and the GitHub Actions auto-build and release process.
+See [DEV.md](DEV.md) for building, tests, and the GitHub Actions check.
 
 ## Licence
 [GNU AGPL-3.0](LICENSE), Copyright (c) 2026 XhienLee. You may use and modify it, but if you share a modified version, or run one as a network service, you must offer its source under the same license. Bundled fonts (Schibsted Grotesk, and Anton in the Consignment design) are under the SIL Open Font License 1.1; their licences are in `src/licenses/` and `themes/consignment/licenses/`.
