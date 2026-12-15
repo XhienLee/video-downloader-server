@@ -160,10 +160,12 @@ docker-compose.yml   the server, plus the bot under --profile telegram
 
 ## History
 
-The extension is not published: GitHub Actions only builds and tests it (`extension check`), and you build it
-yourself. The server and bot are run from source or Docker. This repository was assembled from three:
+The server and bot are run from source or Docker. The extension is built by GitHub Actions: every push runs the
+checks and tests (`extension`), and pushing a tag that starts with `ext-v` (for example `ext-v0.3.3`) also builds the
+Chrome and Firefox zips and attaches them to a [GitHub Release](https://github.com/XhienLee/video-downloader-server/releases?q=ext-v).
+You can still build them yourself with `python build.py`. This repository was assembled from three:
 `video-downloader-server` (now `server/`), `stashd-tg` (now `telegram/`) and `stashd-extension` (now `extension/`).
-Their full commit history is kept. The old tags `v0.3.1` and `v0.3.2` are kept as `ext-v0.3.1` and `ext-v0.3.2` locally.
+Their full commit history is kept.
 
 ## Licence
 
