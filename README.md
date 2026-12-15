@@ -64,7 +64,7 @@ then run `docker compose up -d` again. The bot and the extension use the same pa
 
 ### 4. Add the browser extension (optional)
 
-1. Download the Chrome or Firefox zip from the [latest release](https://github.com/XhienLee/video-downloader-server/releases?q=ext-v), or build them yourself (needs only Python 3): `cd extension && python build.py` (the zips appear in `extension/dist/`). They are not on any browser store.
+1. Download the Chrome or Firefox zip from the [latest release](https://github.com/XhienLee/video-downloader-server/releases/latest), or build them yourself (needs only Python 3): `cd extension && python build.py` (the zips appear in `extension/dist/`). They are not on any browser store.
 2. Chrome, Edge, Brave: unzip the Chrome one, open `chrome://extensions`, turn on **Developer mode**, press **Load unpacked**
    and pick the folder. Firefox: see [extension/README.md](extension/README.md#firefox) for the two options.
 3. Click the toolbar icon, then **Open settings**. Enter your server address (`http://localhost:8000`) and the
