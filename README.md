@@ -167,4 +167,4 @@ Their full commit history is kept. The old tags `v0.3.1` and `v0.3.2` are kept a
 
 ## Licence
 
-[GNU AGPL-3.0](LICENSE), Copyright (c) 2026 XhienLee.
+[MIT](LICENSE), Copyright (c) 2026 XhienLee.

@@ -232,4 +232,4 @@ pip install -r requirements-dev.txt && pytest -q
 
 ## License
 
-[GNU AGPL-3.0](LICENSE), Copyright (c) 2026 XhienLee. You may use and modify it, but if you share a modified version, or run one as a network service for other people, you must offer its source under the same license. Third-party components (yt-dlp, FastAPI, python-telegram-bot and others) keep their own licenses. The bundled Schibsted Grotesk font (`stashd/static/fonts/`) is under the SIL Open Font License 1.1, in `stashd/static/fonts/OFL.txt`.
+[MIT](LICENSE), Copyright (c) 2026 XhienLee.

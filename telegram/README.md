@@ -53,4 +53,4 @@ Tests use a mocked Stashd (httpx.MockTransport); no network and no real Telegram
 
 ## License
 
-[GNU AGPL-3.0](LICENSE), Copyright (c) 2026 XhienLee. You may use and modify it, but if you share a modified version, or run one as a network service for other people, you must offer its source under the same license. Third-party components (yt-dlp, FastAPI, python-telegram-bot and others) keep their own licenses.
+[MIT](LICENSE), Copyright (c) 2026 XhienLee.
