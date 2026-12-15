@@ -1,0 +1,37 @@
+# Stashd server, plus the optional Telegram bot.
+#   cp server/.env.example server/.env
+#   docker compose up -d --build                       # server only
+#
+# With the bot too (needs telegram/.env, see telegram/README.md):
+#   cp telegram/.env.example telegram/.env
+#   docker compose --profile telegram up -d --build
+services:
+  stashd:
+    build: ./server
+    ports: ["127.0.0.1:8000:8000"]   # local only; change deliberately to expose it
+    env_file: ./server/.env
+    volumes:
+      - ./data:/data        # database, files, and cookies/ (one Netscape file per site)
+    restart: unless-stopped
+    # The container already runs as an unprivileged user; these two settings also remove every Linux capability and
+    # stop any program inside from gaining new privileges (setuid binaries), so a hacked download tool stays boxed in.
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+
+  bot:
+    profiles: ["telegram"]
+    build: ./telegram
+    env_file: ./telegram/.env
+    environment:
+      STASHD_URL: http://stashd:8000
+      STATE_FILE: /data/state.json    # downloads in progress survive a rebuild only if this folder is a volume
+    volumes:
+      - stashd-tg-state:/data         # a named volume keeps the right owner
+    depends_on: [stashd]
+    restart: unless-stopped
+    # The bot already runs as an unprivileged user and needs no special rights, so take them all away (same as Stashd).
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+
+volumes:
+  stashd-tg-state:

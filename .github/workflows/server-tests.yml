@@ -1,13 +1,18 @@
-name: tests
+name: server tests
 
 on:
   push:
+    paths: ["server/**", ".github/workflows/server-tests.yml"]
   pull_request:
+    paths: ["server/**", ".github/workflows/server-tests.yml"]
   workflow_dispatch:
 
 jobs:
   test:
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: server
     strategy:
       fail-fast: false
       matrix:
@@ -18,6 +23,6 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
           cache: pip
-          cache-dependency-path: requirements*.txt
+          cache-dependency-path: server/requirements*.txt
       - run: pip install -r requirements-dev.txt
       - run: pytest -q

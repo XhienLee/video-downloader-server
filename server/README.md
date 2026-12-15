@@ -1,8 +1,8 @@
 <p align="center"><img src="docs/logo.svg" alt="Stashd" width="360"></p>
 
-# video-downloader-server
+# Stashd server
 
-[![tests](https://github.com/XhienLee/video-downloader-server/actions/workflows/tests.yml/badge.svg)](https://github.com/XhienLee/video-downloader-server/actions/workflows/tests.yml)
+[![tests](https://github.com/XhienLee/stashd/actions/workflows/server-tests.yml/badge.svg)](https://github.com/XhienLee/stashd/actions/workflows/server-tests.yml)
 
 **Stashd** is a self-hosted web service and API for [yt-dlp](https://github.com/yt-dlp/yt-dlp). Paste a link from YouTube, TikTok, Instagram or Facebook, pick video or audio, and it queues the download, shows live progress, and keeps the file for a few days.
 
@@ -36,8 +36,8 @@ Use it only for content you own or have permission to save. Downloading from the
 
 Both talk to Stashd's JSON API, so they need a running Stashd and work the same with or without a password.
 
-- **[stashd-extension](https://github.com/XhienLee/stashd-extension)** is a browser extension (Chrome, Edge, Brave, Firefox; Manifest V3). It sends the page you are on, or a channel's videos, to your Stashd server and shows a live download queue.
-- **[stashd-tg](https://github.com/XhienLee/stashd-tg)** is a private Telegram bot. Send it a link, pick a format, and it queues the job in Stashd, shows progress in one message, then sends the file (up to Telegram's 50 MB bot limit) or a link. It uses long polling, so it needs no public URL or open port, and it only answers the Telegram IDs you list in `ALLOWED_USERS`. Set `STASHD_PASSWORD` before using it. If the bot runs in the same Docker network, add its Stashd host name (for example `stashd`) to `STASHD_ALLOWED_HOSTS`, or the host check below returns `403`.
+- **[extension](../extension)** is a browser extension (Chrome, Edge, Brave, Firefox; Manifest V3). It sends the page you are on, or a channel's videos, to your Stashd server and shows a live download queue.
+- **[telegram bot](../telegram)** is a private Telegram bot. Send it a link, pick a format, and it queues the job in Stashd, shows progress in one message, then sends the file (up to Telegram's 50 MB bot limit) or a link. It uses long polling, so it needs no public URL or open port, and it only answers the Telegram IDs you list in `ALLOWED_USERS`. Set `STASHD_PASSWORD` before using it. If the bot runs in the same Docker network, add its Stashd host name (for example `stashd`) to `STASHD_ALLOWED_HOSTS`, or the host check below returns `403`.
 
 ## Quick start (no Docker)
 
@@ -64,6 +64,8 @@ On Windows PowerShell: `$env:STASHD_ENGINE="demo"; python app.py`.
 cp .env.example .env
 docker compose up -d --build
 ```
+
+(Run this inside `server/`. To run the server and the Telegram bot together, use the compose file in the repository root.)
 
 Open http://localhost:8000. Your data lives in `./data` (database, files, cookies).
 
@@ -128,7 +130,7 @@ tests/            pytest
 Even with no password, Stashd refuses two things a web page you visit could try against a server on your own machine:
 
 - **Unknown host names** (DNS rebinding). Open it as `http://localhost:8000`, by IP address, or add your own name to `STASHD_ALLOWED_HOSTS`. A request for any other name gets `403`.
-- **Cross-site changes.** A POST, PUT or DELETE whose `Origin` is another website gets `403`. The Stashd page itself, the [browser extension](https://github.com/XhienLee/stashd-extension), the [Telegram bot](https://github.com/XhienLee/stashd-tg), `curl` and other scripts (no `Origin`) are unaffected.
+- **Cross-site changes.** A POST, PUT or DELETE whose `Origin` is another website gets `403`. The Stashd page itself, the [browser extension](../extension), the [Telegram bot](../telegram), `curl` and other scripts (no `Origin`) are unaffected.
 
 Behind a reverse proxy (`STASHD_TRUST_PROXY=1`) the host-name check is off, because the proxy decides the public name, but cross-site changes are still refused. The page's `Origin` must match the `Host` the proxy passes on, its `X-Forwarded-Host`, or a name in `STASHD_ALLOWED_HOSTS`. Caddy keeps `Host` by default; for nginx add `proxy_set_header Host $host;` (or list your domain in `STASHD_ALLOWED_HOSTS`). Keep the password or the proxy's own authentication on. `/healthz` and `/readyz` are never checked.
 

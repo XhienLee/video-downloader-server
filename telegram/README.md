@@ -1,8 +1,8 @@
 <p align="center"><img src="assets/logo.svg" alt="Stashd" width="320"></p>
 
-# stashd-tg
+# Stashd Telegram bot
 
-Private Telegram bot for a self-hosted [Stashd](https://github.com/XhienLee/video-downloader-server).
+Private Telegram bot for a self-hosted [Stashd](../server).
 Send a link, pick a format, get the file. Long polling: no public URL, no open ports.
 
 ## Setup
@@ -14,7 +14,7 @@ Send a link, pick a format, get the file. Long polling: no public URL, no open p
    pip install -r requirements.txt
    python bot.py
    ```
-   or with Docker, add `docker-compose.snippet.yml` to Stashd's compose file and run `docker compose up -d`.
+   or with Docker, from the repository root: `docker compose --profile telegram up -d --build` (the root `docker-compose.yml` already has the bot; it reads `telegram/.env`).
 
 ## Commands
 **Send a link:** the bot shows the video's info (title, uploader, length) and format buttons, so you choose what to download. Set `AUTO_DOWNLOAD=1` to download plain links at once instead.

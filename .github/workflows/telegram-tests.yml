@@ -1,13 +1,18 @@
-name: tests
+name: telegram tests
 
 on:
   push:
+    paths: ["telegram/**", ".github/workflows/telegram-tests.yml"]
   pull_request:
+    paths: ["telegram/**", ".github/workflows/telegram-tests.yml"]
   workflow_dispatch:
 
 jobs:
   test:
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: telegram
     strategy:
       fail-fast: false
       matrix:
@@ -18,6 +23,6 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
           cache: pip
-          cache-dependency-path: requirements*.txt
+          cache-dependency-path: telegram/requirements*.txt
       - run: pip install -r requirements.txt pytest
       - run: pytest -q

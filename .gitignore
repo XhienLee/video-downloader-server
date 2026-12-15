@@ -5,3 +5,7 @@ __pycache__/
 *.pyc
 venv/
 .venv/
+
+# per-component .env files and data
+/data/
+.env
