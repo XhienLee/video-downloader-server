@@ -2,7 +2,7 @@
 
 # Stashd server
 
-[![tests](https://github.com/XhienLee/stashd/actions/workflows/server-tests.yml/badge.svg)](https://github.com/XhienLee/stashd/actions/workflows/server-tests.yml)
+[![tests](https://github.com/XhienLee/video-downloader-server/actions/workflows/server-tests.yml/badge.svg)](https://github.com/XhienLee/video-downloader-server/actions/workflows/server-tests.yml)
 
 **Stashd** is a self-hosted web service and API for [yt-dlp](https://github.com/yt-dlp/yt-dlp). Paste a link from YouTube, TikTok, Instagram or Facebook, pick video or audio, and it queues the download, shows live progress, and keeps the file for a few days.
 

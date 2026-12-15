@@ -2,7 +2,7 @@
 
 # Stashd
 
-[![server tests](https://github.com/XhienLee/video-downloader-server/actions/workflows/server-tests.yml/badge.svg)](https://github.com/XhienLee/stashd/actions/workflows/server-tests.yml)
+[![server tests](https://github.com/XhienLee/video-downloader-server/actions/workflows/server-tests.yml/badge.svg)](https://github.com/XhienLee/video-downloader-server/actions/workflows/server-tests.yml)
 [![telegram tests](https://github.com/XhienLee/video-downloader-server/actions/workflows/telegram-tests.yml/badge.svg)](https://github.com/XhienLee/video-downloader-server/actions/workflows/telegram-tests.yml)
 
 A self-hosted download server for [yt-dlp](https://github.com/yt-dlp/yt-dlp), with two optional remote controls.
@@ -26,8 +26,8 @@ The bot and the extension are only remote controls. They need a running server.
 You need [Docker](https://docs.docker.com/get-docker/) with Compose. Then:
 
 ```bash
-git clone https://github.com/XhienLee/stashd.git
-cd stashd
+git clone https://github.com/XhienLee/video-downloader-server.git
+cd video-downloader-server
 cp server/.env.example server/.env        # Windows: copy server\.env.example server\.env
 docker compose up -d --build
 ```
